@@ -60,7 +60,7 @@ export function WishlistEntriesCard({
         <input
           type="text"
           aria-label="Filtrar activos"
-          placeholder="Filtrar activos..."
+          placeholder="Filtrar activos"
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
           className="w-full sm:w-56 bg-[#1c2028] px-2.5 py-1.5 rounded-lg border border-[#3d494c]/30 text-xs font-mono text-white placeholder:text-[#869397] focus:outline-none"

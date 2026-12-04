@@ -26,10 +26,12 @@ describe('WishlistWorkspace', () => {
 
     expect(screen.getByRole('heading', { name: 'Centro de Wishlist' })).toBeInTheDocument()
     expect(screen.getByLabelText('Buscar activo')).toBeInTheDocument()
+    expect(screen.getByLabelText('Buscar activo')).toHaveAttribute('placeholder', '')
+    expect(screen.getByRole('button', { name: 'Agregar activo' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Activos en Wishlist' })).toBeInTheDocument()
   })
 
-  it('lists entries with their canonical target price or a no-target label', async () => {
+  it('lists entries with their target price in the objective input', async () => {
     vi.mocked(wishlistApi.list).mockResolvedValue([
       { ticker: 'AAPL', target_price: '140.00' },
       { ticker: 'MSFT', target_price: null },
@@ -39,8 +41,12 @@ describe('WishlistWorkspace', () => {
 
     expect(await screen.findByText('AAPL')).toBeInTheDocument()
     expect(screen.getByText('MSFT')).toBeInTheDocument()
-    expect(screen.getByText('$ 140,00')).toBeInTheDocument()
-    expect(screen.getByText('No target')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Objetivo para AAPL' })).toHaveValue('140.00')
+    expect(screen.getByRole('textbox', { name: 'Objetivo para MSFT' })).toHaveValue('')
+    expect(screen.getByRole('textbox', { name: 'Objetivo para MSFT' })).toHaveAttribute(
+      'placeholder',
+      'Sin objetivo',
+    )
   })
 
   it('uses the configured-alerts table layout with an explicit wishlist origin', async () => {
@@ -52,11 +58,11 @@ describe('WishlistWorkspace', () => {
 
     const table = await screen.findByRole('table', { name: 'Wishlist entries' })
     expect(within(table).getAllByRole('columnheader').map((header) => header.textContent)).toEqual(
-      ['Ticker', 'Origen', 'Tipo', 'Objetivo', 'Acción'],
+      ['Ticker', 'Origen', 'Objetivo', 'Acción'],
     )
     expect(within(table).getByText('Wishlist')).toBeInTheDocument()
-    expect(within(table).getByText('$ 140,00 USD')).toBeInTheDocument()
-    expect(within(table).getByText('Compra')).toBeInTheDocument()
+    expect(within(table).getByRole('textbox', { name: 'Objetivo para AAPL' })).toHaveValue('140.00')
+    expect(within(table).queryByText('Compra')).not.toBeInTheDocument()
   })
 
   it('adds a ticker and refreshes the list', async () => {
@@ -68,7 +74,7 @@ describe('WishlistWorkspace', () => {
     render(<WishlistWorkspace />)
 
     fireEvent.change(screen.getByLabelText('Buscar activo'), { target: { value: 'NVDA' } })
-    fireEvent.click(screen.getByRole('button', { name: /add ticker/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar activo' }))
 
     await waitFor(() => expect(wishlistApi.add).toHaveBeenCalledWith('NVDA'))
     expect(await screen.findByText('NVDA')).toBeInTheDocument()
@@ -84,13 +90,15 @@ describe('WishlistWorkspace', () => {
     render(<WishlistWorkspace />)
 
     await screen.findByText('AAPL')
-    fireEvent.change(screen.getByLabelText('Target price for AAPL'), {
+    fireEvent.change(screen.getByLabelText('Objetivo para AAPL'), {
       target: { value: '150.00' },
     })
     fireEvent.click(screen.getByRole('button', { name: /save target for aapl/i }))
 
     await waitFor(() => expect(wishlistApi.setTarget).toHaveBeenCalledWith('AAPL', '150.00'))
-    expect(await screen.findByText('$ 150,00')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: 'Objetivo para AAPL' })).toHaveValue('150.00'),
+    )
   })
 
   it('clears a target price by sending null', async () => {
@@ -101,11 +109,13 @@ describe('WishlistWorkspace', () => {
 
     render(<WishlistWorkspace />)
 
-    await screen.findByText('$ 140,00')
+    await screen.findByRole('textbox', { name: 'Objetivo para AAPL' })
     fireEvent.click(screen.getByRole('button', { name: /clear target for aapl/i }))
 
     await waitFor(() => expect(wishlistApi.setTarget).toHaveBeenCalledWith('AAPL', null))
-    expect(await screen.findByText('No target')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: 'Objetivo para AAPL' })).toHaveValue(''),
+    )
   })
 
   it('removes an entry and refreshes the list', async () => {
@@ -130,7 +140,7 @@ describe('WishlistWorkspace', () => {
     render(<WishlistWorkspace />)
 
     fireEvent.change(screen.getByLabelText('Buscar activo'), { target: { value: 'AAPL' } })
-    fireEvent.click(screen.getByRole('button', { name: /add ticker/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar activo' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/409/)
     expect(screen.queryByText(/added/i)).not.toBeInTheDocument()
@@ -143,7 +153,7 @@ describe('WishlistWorkspace', () => {
     render(<WishlistWorkspace />)
 
     await screen.findByText('AAPL')
-    fireEvent.change(screen.getByLabelText('Target price for AAPL'), {
+    fireEvent.change(screen.getByLabelText('Objetivo para AAPL'), {
       target: { value: '10.00' },
     })
     fireEvent.click(screen.getByRole('button', { name: /save target for aapl/i }))
