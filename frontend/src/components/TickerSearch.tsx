@@ -23,6 +23,8 @@ export const MIN_TICKER_QUERY_LENGTH = 2
 /** Delay before a keystroke becomes a provider lookup. */
 const DEBOUNCE_MS = 300
 
+export type TickerSearchDensity = 'default' | 'compact'
+
 export interface TickerSearchProps {
   id?: string
   label: string
@@ -38,6 +40,10 @@ export interface TickerSearchProps {
   error?: string
   /** Short status shown beside the label. */
   hint?: ReactNode
+  /** Visual scale; defaults to the original form scale. */
+  density?: TickerSearchDensity
+  /** Input placeholder; pass an empty string when the label already names the field. */
+  placeholder?: string
 }
 
 /** Labeled combobox that suggests provider symbols while the user types. */
@@ -50,6 +56,8 @@ export function TickerSearch({
   search,
   error,
   hint,
+  density = 'default',
+  placeholder = 'Buscar activo…',
 }: TickerSearchProps) {
   const generatedId = useId()
   const inputId = id ?? generatedId
@@ -141,19 +149,29 @@ export function TickerSearch({
 
   const selected =
     selection && selection.symbol === query.toUpperCase() ? selection : null
+  const compact = density === 'compact'
+  const labelClass = compact
+    ? 'block text-xs font-mono text-[#869397]'
+    : 'block text-xs font-semibold uppercase tracking-wider text-[#bcc9cd] font-mono'
+  const shellClass = compact
+    ? 'mt-1 flex items-center gap-2 bg-[#1c2028] px-2.5 py-1.5 rounded-lg border border-[#3d494c]/30 focus-within:border-[#4cd7f6] transition-all'
+    : 'mt-1 flex items-center gap-2 bg-[#1c2028] px-3 py-2 rounded-lg border border-[#3d494c]/60 focus-within:border-[#4cd7f6] transition-all'
+  const inputClass = compact
+    ? 'w-full bg-transparent text-xs font-mono uppercase text-white placeholder-[#869397] focus:outline-none'
+    : 'w-full bg-transparent text-sm font-mono uppercase text-white placeholder-[#869397] focus:outline-none'
 
   return (
     <div className="relative">
       <div className="flex items-center justify-between gap-2">
         <label
           htmlFor={inputId}
-          className="block text-xs font-semibold uppercase tracking-wider text-[#bcc9cd] font-mono"
+          className={labelClass}
         >
           {label}
         </label>
         {hint}
       </div>
-      <div className="mt-1 flex items-center gap-2 bg-[#1c2028] px-3 py-2 rounded-lg border border-[#3d494c]/60 focus-within:border-[#4cd7f6] transition-all">
+      <div className={shellClass}>
         <span className="material-symbols-outlined text-[16px] text-[#869397]">search</span>
         <input
           id={inputId}
@@ -176,8 +194,8 @@ export function TickerSearch({
           onKeyDown={handleKeyDown}
           onFocus={() => setOpen(true)}
           onBlur={() => setOpen(false)}
-          placeholder="Buscar activo…"
-          className="w-full bg-transparent text-sm font-mono uppercase text-white placeholder-[#869397] focus:outline-none"
+          placeholder={placeholder}
+          className={inputClass}
         />
       </div>
 

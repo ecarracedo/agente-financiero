@@ -28,27 +28,30 @@ export function WishlistAddCard({
   onSubmit,
 }: WishlistAddCardProps) {
   return (
-    <div className="bg-[#181c24]/80 backdrop-blur-md rounded-xl p-6 shadow-md flex flex-col gap-4 border border-[#3d494c]/20 sticky top-20">
-      <div className="flex items-center gap-2 pb-3 border-b border-[#3d494c]/20">
+    <div className="bg-[#181c24]/80 backdrop-blur-md rounded-xl p-4 shadow-md flex flex-col gap-3 border border-[#3d494c]/20 sticky top-20">
+      <div className="flex items-center gap-2">
         <span className="material-symbols-outlined text-[20px] text-[#4cd7f6]">
           add_circle
         </span>
         <h3 className="text-base font-semibold font-headline text-white">Agregar activo</h3>
       </div>
 
-      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-2">
         <TickerSearch
           id="wishlist-ticker"
           label="Buscar activo"
           value={ticker}
           onChange={onTickerChange}
           search={marketApi.searchTickers}
+          density="compact"
+          placeholder=""
         />
         <button
           type="submit"
+          aria-label="Agregar activo"
           className="w-full py-2 bg-[#06b6d4] hover:bg-[#4cd7f6] text-[#003640] text-xs font-semibold rounded-lg shadow-md transition-all"
         >
-          Add ticker
+          Agregar
         </button>
       </form>
 

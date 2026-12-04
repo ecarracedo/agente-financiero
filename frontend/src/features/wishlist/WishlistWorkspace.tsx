@@ -114,9 +114,9 @@ export function WishlistWorkspace() {
         </div>
       </div>
 
-      {/* Main 2-Column Grid: Add card (col 4-5) & Entries card (col 7-8) */}
+      {/* Main 2-Column Grid: compact add card and the entries table */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-5 xl:col-span-4">
+        <div className="lg:col-span-4 xl:col-span-3">
           <WishlistAddCard
             ticker={ticker}
             error={actionError}
@@ -126,7 +126,7 @@ export function WishlistWorkspace() {
           />
         </div>
 
-        <div className="lg:col-span-7 xl:col-span-8">
+        <div className="lg:col-span-8 xl:col-span-9">
           <WishlistEntriesCard
             items={items}
             drafts={drafts}
