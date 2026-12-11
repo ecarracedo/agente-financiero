@@ -2672,6 +2672,177 @@
         }
       }
     },
+    "/api/v1/derived-tickers": {
+      "get": {
+        "tags": [
+          "market"
+        ],
+        "summary": "List Derived Tickers",
+        "description": "Return the user-defined derived tickers.",
+        "operationId": "list_derived_tickers_api_v1_derived_tickers_get",
+        "parameters": [
+          {
+            "name": "agente_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agente Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DerivedTickerResponse"
+                  },
+                  "title": "Response List Derived Tickers Api V1 Derived Tickers Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "market"
+        ],
+        "summary": "Add Derived Ticker",
+        "description": "Define a derived ticker from a reference that currently quotes.\n\nThe reference must quote right now and must not itself be a derived\nticker (conversion is one level deep), so a definition can never be\ncreated against a symbol that yields no price.",
+        "operationId": "add_derived_ticker_api_v1_derived_tickers_post",
+        "parameters": [
+          {
+            "name": "agente_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agente Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DerivedTickerCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DerivedTickerResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/derived-tickers/{ticker}": {
+      "delete": {
+        "tags": [
+          "market"
+        ],
+        "summary": "Delete Derived Ticker",
+        "description": "Delete a derived ticker definition.",
+        "operationId": "delete_derived_ticker_api_v1_derived_tickers__ticker__delete",
+        "parameters": [
+          {
+            "name": "ticker",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ticker"
+            }
+          },
+          {
+            "name": "agente_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agente Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/splits": {
       "post": {
         "tags": [
@@ -3126,6 +3297,82 @@
         ],
         "title": "CurrencyValuationResponse",
         "description": "Expose a currency-grouped valuation with optional market-derived amounts."
+      },
+      "DerivedTickerCreateRequest": {
+        "properties": {
+          "ticker": {
+            "type": "string",
+            "title": "Ticker"
+          },
+          "source_ticker": {
+            "type": "string",
+            "title": "Source Ticker"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "fx_source": {
+            "type": "string",
+            "title": "Fx Source",
+            "default": "ccl"
+          },
+          "factor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Factor",
+            "default": "1"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ticker",
+          "source_ticker",
+          "currency"
+        ],
+        "title": "DerivedTickerCreateRequest",
+        "description": "Body defining a derived ticker priced from a quoting reference."
+      },
+      "DerivedTickerResponse": {
+        "properties": {
+          "ticker": {
+            "type": "string",
+            "title": "Ticker"
+          },
+          "source_ticker": {
+            "type": "string",
+            "title": "Source Ticker"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "fx_source": {
+            "type": "string",
+            "title": "Fx Source"
+          },
+          "factor": {
+            "type": "string",
+            "title": "Factor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ticker",
+          "source_ticker",
+          "currency",
+          "fx_source",
+          "factor"
+        ],
+        "title": "DerivedTickerResponse",
+        "description": "Expose one user-defined derived ticker definition."
       },
       "DollarRatesResponse": {
         "properties": {

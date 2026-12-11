@@ -15,6 +15,7 @@ This project is a Financial Agent designed to help you manage your stock portfol
 - **Transaction Management**: Record Buy/Sell operations directly in the app.
     - *Weighted Average Logic*: Automatically calculates weighted average purchase price. Selling shares does not affect the average price of remaining shares.
 - **Per-100-Nominal Instruments**: ONs and Letras quote per 100 nominal units. Tickers that Yahoo Finance reports as equities can be flagged in Configuración so their price is divided by 100.
+- **Derived Tickers**: define synthetic symbols that do not quote anywhere (for example `BTC-ARS`) in Configuración → "Activos derivados". The price is derived from a quoting reference (`BTC-USD`) times a factor and an FX rate (CCL, MEP, or factor only), with a live preview before saving. Positions, the asset page, valuations and alerts then treat the derived ticker like any other; the historical chart series is converted with the current FX rate.
 - **Portfolio Visualization**: Interactive charts showing composition by category and asset allocation.
 - **Performance Tracking**: Real-time display of current prices, total value, and gain/loss metrics ($ and %).
     - *Auto-Refresh*: Automatic price updates with configurable intervals and manual refresh button.
@@ -133,6 +134,7 @@ Este proyecto es un Agente Financiero diseñado para ayudarte a gestionar tu por
     - *Lógica de Promedio Ponderado*: Calcula automáticamente el precio promedio ponderado. Las ventas no afectan el precio promedio de las acciones restantes.
     - *Soporte Multi-Activo*: Soporta Acciones, Cedears, Bonos, ONs, Cripto, FCI y Letras.
 - **Instrumentos cada 100 nominales**: Las ONs y Letras cotizan por cada 100 nominales. Los tickers que Yahoo Finance reporta como acciones se pueden marcar en Configuración para que su precio se divida por 100.
+- **Activos derivados**: definí en Configuración → "Activos derivados" símbolos sintéticos que no cotizan en ningún lado (por ejemplo `BTC-ARS`). El precio se deriva de una referencia que sí cotiza (`BTC-USD`) multiplicada por un factor y una fuente de cambio (CCL, MEP o solo factor), con vista previa antes de guardar. Tenencias, página del activo, valuaciones y alertas tratan al derivado como un ticker más; la serie histórica del gráfico se convierte con el cambio actual.
 - **Visualización de Portafolio**: Gráficos interactivos de composición por categoría y distribución por activo.
 - **Seguimiento de Rendimiento**: Muestra en tiempo real precios actuales, valor total, y métricas de ganancia/pérdida ($ y %).
     - *Auto-Actualización*: Actualización automática de precios con intervalos configurables y botón de actualización manual.

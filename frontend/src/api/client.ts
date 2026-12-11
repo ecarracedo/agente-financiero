@@ -74,6 +74,14 @@ export type PercentOfParTickersResponse =
 export type PercentOfParTickersRequest =
   paths['/api/v1/percent-of-par-tickers']['put']['requestBody']['content']['application/json']
 
+/** One user-defined derived ticker definition. */
+export type DerivedTickerResponse =
+  paths['/api/v1/derived-tickers']['get']['responses'][200]['content']['application/json'][number]
+
+/** Body defining a derived ticker priced from a quoting reference. */
+export type DerivedTickerCreateRequest =
+  paths['/api/v1/derived-tickers']['post']['requestBody']['content']['application/json']
+
 /** Typed convenience wrappers over the backend contract. */
 export const api = {
   health: (): Promise<HealthResponse> => request<HealthResponse>('/health'),
@@ -147,5 +155,17 @@ export const api = {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
+    }),
+  listDerivedTickers: (): Promise<DerivedTickerResponse[]> =>
+    request<DerivedTickerResponse[]>('/api/v1/derived-tickers'),
+  createDerivedTicker: (payload: DerivedTickerCreateRequest): Promise<DerivedTickerResponse> =>
+    request<DerivedTickerResponse>('/api/v1/derived-tickers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  deleteDerivedTicker: (ticker: string): Promise<MutationResponse> =>
+    request<MutationResponse>(`/api/v1/derived-tickers/${encodeURIComponent(ticker)}`, {
+      method: 'DELETE',
     }),
 }

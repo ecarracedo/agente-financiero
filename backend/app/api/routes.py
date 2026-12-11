@@ -14,6 +14,8 @@ from backend.app.api.schemas import (
     BibliographyItemResponse,
     ConfiguredResponse,
     CurrencyValuationResponse,
+    DerivedTickerCreateRequest,
+    DerivedTickerResponse,
     DollarRatesResponse,
     MarketAnalysisResponse,
     MutationResponse,
@@ -628,6 +630,84 @@ def set_percent_of_par_tickers(
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     return PercentOfParTickersResponse(tickers=tickers)
+
+
+def _derived_response(entry) -> DerivedTickerResponse:
+    """Map one derived definition to its API representation."""
+    return DerivedTickerResponse(
+        ticker=entry.ticker,
+        source_ticker=entry.source_ticker,
+        currency=entry.currency,
+        fx_source=entry.fx_source,
+        factor=str(entry.factor),
+    )
+
+
+@router.get(
+    "/derived-tickers",
+    response_model=list[DerivedTickerResponse],
+    tags=["market"],
+)
+def list_derived_tickers(request: Request) -> list[DerivedTickerResponse]:
+    """Return the user-defined derived tickers."""
+    return [
+        _derived_response(entry)
+        for entry in _services(request).derived_tickers.list_tickers()
+    ]
+
+
+@router.post(
+    "/derived-tickers",
+    response_model=DerivedTickerResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["market"],
+)
+def add_derived_ticker(
+    payload: DerivedTickerCreateRequest, request: Request
+) -> DerivedTickerResponse:
+    """Define a derived ticker from a reference that currently quotes.
+
+    The reference must quote right now and must not itself be a derived
+    ticker (conversion is one level deep), so a definition can never be
+    created against a symbol that yields no price.
+    """
+    services = _services(request)
+    known = {entry.ticker for entry in services.derived_tickers.list_tickers()}
+    if payload.source_ticker.strip().upper() in known:
+        raise HTTPException(
+            status_code=422,
+            detail="source ticker must be a quoting ticker, not a derived one",
+        )
+    if services.analytics.get_current_price(payload.source_ticker) is None:
+        raise HTTPException(
+            status_code=422, detail="source ticker does not quote"
+        )
+    try:
+        entries = services.derived_tickers.add_ticker(
+            ticker=payload.ticker,
+            source_ticker=payload.source_ticker,
+            currency=payload.currency,
+            fx_source=payload.fx_source,
+            factor=payload.factor,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    created = next(
+        entry for entry in entries if entry.ticker == payload.ticker.strip().upper()
+    )
+    return _derived_response(created)
+
+
+@router.delete(
+    "/derived-tickers/{ticker}",
+    response_model=MutationResponse,
+    tags=["market"],
+)
+def delete_derived_ticker(ticker: str, request: Request) -> dict[str, bool]:
+    """Delete a derived ticker definition."""
+    if not _services(request).derived_tickers.remove_ticker(ticker):
+        raise HTTPException(status_code=404, detail="derived ticker not found")
+    return {"deleted": True}
 
 
 @router.post(
