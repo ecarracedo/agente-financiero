@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw'
 
-import type { MutationResponse, PortfolioPosition, PortfolioSnapshot, TickerAliasResponse, TransactionSummary } from '../api/client'
+import type { DerivedTickerResponse, MutationResponse, PortfolioPosition, PortfolioSnapshot, TickerAliasResponse, TransactionSummary } from '../api/client'
 import type {
   AcknowledgedResponse,
   AlertCheck,
@@ -161,6 +161,17 @@ export const handlers = [
     const body = (await request.json()) as { tickers: string[] }
     return HttpResponse.json({ tickers: body.tickers })
   }),
+
+  http.get(`${BASE}/api/v1/derived-tickers`, () =>
+    HttpResponse.json<DerivedTickerResponse[]>([]),
+  ),
+  http.post(`${BASE}/api/v1/derived-tickers`, async ({ request }) => {
+    const body = (await request.json()) as DerivedTickerResponse
+    return HttpResponse.json<DerivedTickerResponse>(body, { status: 201 })
+  }),
+  http.delete(`${BASE}/api/v1/derived-tickers/:ticker`, () =>
+    HttpResponse.json<MutationResponse>({ deleted: true }),
+  ),
 
   http.get(`${BASE}/api/v1/analysis/:ticker`, ({ params }) => {
     const ticker = String(params.ticker)

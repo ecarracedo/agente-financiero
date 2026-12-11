@@ -12,6 +12,7 @@ export interface MarketCatalogEntry {
   broker: string | null
   category: string | null
   currency: string | null
+  quantity: string | null
   targetPrice: string | null
   source: 'portfolio' | 'wishlist'
 }
@@ -48,6 +49,7 @@ export function useMarketCatalog(): MarketCatalogResult {
           broker: position.broker,
           category: position.category,
           currency: position.currency,
+          quantity: position.quantity,
           targetPrice: null,
           source: 'portfolio',
         }))
@@ -59,6 +61,7 @@ export function useMarketCatalog(): MarketCatalogResult {
             broker: null,
             category: null,
             currency: null,
+            quantity: null,
             targetPrice: item.target_price,
             source: 'wishlist',
           }))

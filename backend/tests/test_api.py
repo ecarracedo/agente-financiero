@@ -212,6 +212,81 @@ def test_percent_of_par_tickers_endpoint_rejects_invalid_values(api_client):
     assert client.get("/api/v1/percent-of-par-tickers").json() == {"tickers": []}
 
 
+def test_derived_ticker_creation_converts_the_reference_price(api_client):
+    """BTC-ARS derives from BTC-USD times the CCL rate (AAPL pair)."""
+    client, market_data = api_client
+    market_data.prices["BTC-USD"] = Decimal("60000")
+    market_data.currencies["BTC-USD"] = "USD"
+    market_data.prices["AAPL"] = Decimal("200")
+    market_data.prices["AAPL.BA"] = Decimal("13650")
+    market_data.series["BTC-USD"] = points([Decimal("60000")])
+
+    created = client.post(
+        "/api/v1/derived-tickers",
+        json={
+            "ticker": "BTC-ARS",
+            "source_ticker": "BTC-USD",
+            "currency": "ARS",
+            "fx_source": "ccl",
+            "factor": "1",
+        },
+    )
+
+    assert created.status_code == 201
+    assert created.json() == {
+        "ticker": "BTC-ARS",
+        "source_ticker": "BTC-USD",
+        "currency": "ARS",
+        "fx_source": "ccl",
+        "factor": "1",
+    }
+    assert client.get("/api/v1/derived-tickers").json() == [created.json()]
+
+    analysis = client.get("/api/v1/analysis/BTC-ARS").json()
+    assert Decimal(analysis["current_price"]) == Decimal("81900000")
+    assert analysis["currency"] == "ARS"
+
+
+def test_derived_ticker_creation_rejects_a_non_quoting_source(api_client):
+    """A reference with no quote is rejected and nothing is stored."""
+    client, _ = api_client
+
+    response = client.post(
+        "/api/v1/derived-tickers",
+        json={
+            "ticker": "FOO-ARS",
+            "source_ticker": "FOO-USD",
+            "currency": "ARS",
+            "fx_source": "none",
+            "factor": "1",
+        },
+    )
+
+    assert response.status_code == 422
+    assert client.get("/api/v1/derived-tickers").json() == []
+
+
+def test_derived_ticker_delete_round_trips(api_client):
+    """Deleting a derived ticker removes it; a second delete is a 404."""
+    client, market_data = api_client
+    market_data.prices["BTC-USD"] = Decimal("60000")
+    client.post(
+        "/api/v1/derived-tickers",
+        json={
+            "ticker": "BTC-ARS",
+            "source_ticker": "BTC-USD",
+            "currency": "ARS",
+            "fx_source": "none",
+            "factor": "1",
+        },
+    )
+
+    deleted = client.delete("/api/v1/derived-tickers/BTC-ARS")
+    assert deleted.status_code == 200
+    assert client.get("/api/v1/derived-tickers").json() == []
+    assert client.delete("/api/v1/derived-tickers/BTC-ARS").status_code == 404
+
+
 def test_valuation_and_analysis_endpoints_preserve_currency(api_client):
     """Valuation and analysis routes return currency-grouped Decimal data."""
     client, market_data = api_client

@@ -270,6 +270,28 @@ class PercentOfParTickersRequest(BaseModel):
     tickers: list[str]
 
 
+class DerivedTickerResponse(BaseModel):
+    """Expose one user-defined derived ticker definition."""
+
+    ticker: str
+    source_ticker: str
+    currency: str
+    fx_source: str
+    factor: str
+
+
+class DerivedTickerCreateRequest(BaseModel):
+    """Body defining a derived ticker priced from a quoting reference."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ticker: str
+    source_ticker: str
+    currency: str
+    fx_source: str = "ccl"
+    factor: Decimal = Decimal("1")
+
+
 class TargetAlertEventResponse(BaseModel):
     """Expose one intent-specific target crossing notification."""
 

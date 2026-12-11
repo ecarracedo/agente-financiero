@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { api } from '../../api/client'
+import { api, type TransactionCreatedResponse } from '../../api/client'
 import { describeApiError } from '../../api/errors'
 import type { TickerSuggestion } from '../../components/TickerSearch'
 import { TickerSearch } from '../../components/TickerSearch'
@@ -8,8 +8,16 @@ import { marketApi } from '../market/marketApi'
 import { readBrokers, readCategories, subscribeCatalog } from '../settings/catalogSettings'
 
 export interface QuickOrderCardProps {
-  /** Optional callback invoked when a transaction has been successfully created. */
-  onTransactionCreated?: () => void
+  /**
+   * Optional callback invoked with the position resulting from a created
+   * transaction (or `null` when a sale closed it) plus the submitted
+   * identity. The card awaits it while staying locked, so registration is
+   * only released once the parent has reflected the position.
+   */
+  onTransactionCreated?: (
+    created: TransactionCreatedResponse,
+    identity: { ticker: string; broker: string; category: string },
+  ) => Promise<void> | void
 }
 
 /** Delay before a typed symbol becomes a quote request. */
@@ -38,7 +46,13 @@ export function QuickOrderCard({ onTransactionCreated }: QuickOrderCardProps) {
   const priceEditedRef = useRef(priceEdited)
   const [currency, setCurrency] = useState('USD')
   const [submitting, setSubmitting] = useState(false)
+  const [syncing, setSyncing] = useState(false)
   const [submitted, setSubmitted] = useState(false)
+  // Held from submit until the confirmation banner expires, so neither a
+  // second click nor the Enter key can record the same order twice. State
+  // alone lags a render, which is why the guard reads the ref.
+  const lockedRef = useRef(false)
+  const submittedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [quotedTicker, setQuotedTicker] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -47,6 +61,12 @@ export function QuickOrderCard({ onTransactionCreated }: QuickOrderCardProps) {
   useEffect(() => {
     priceEditedRef.current = priceEdited
   }, [priceEdited])
+
+  useEffect(() => {
+    return () => {
+      if (submittedTimeoutRef.current !== null) clearTimeout(submittedTimeoutRef.current)
+    }
+  }, [])
 
   const brokers = useSyncExternalStore(subscribeCatalog, readBrokers, readBrokers)
   const categories = useSyncExternalStore(subscribeCatalog, readCategories, readCategories)
@@ -122,7 +142,7 @@ export function QuickOrderCard({ onTransactionCreated }: QuickOrderCardProps) {
 
   async function handleOrder(e: React.FormEvent) {
     e.preventDefault()
-    if (submitting) return
+    if (lockedRef.current) return
 
     setError(null)
     if (!symbol || !quantity || !price) {
@@ -130,9 +150,10 @@ export function QuickOrderCard({ onTransactionCreated }: QuickOrderCardProps) {
       return
     }
 
+    lockedRef.current = true
     setSubmitting(true)
     try {
-      await api.createTransaction({
+      const created = await api.createTransaction({
         ticker: symbol,
         broker,
         category,
@@ -142,12 +163,27 @@ export function QuickOrderCard({ onTransactionCreated }: QuickOrderCardProps) {
         currency,
         occurred_at: localDateTimeValue(),
       })
+      // Keep the form locked until the parent has reflected the resulting
+      // position, so a fast second click cannot duplicate the order while
+      // "Posiciones en Cartera" still shows the previous state.
+      setSyncing(true)
+      try {
+        await onTransactionCreated?.(created, { ticker: symbol, broker, category })
+      } catch {
+        // The transaction is already recorded; the parent refresh reconciles
+        // the table in the background when its own update fails.
+      }
       setSubmitted(true)
-      onTransactionCreated?.()
-      setTimeout(() => setSubmitted(false), 3000)
+      if (submittedTimeoutRef.current !== null) clearTimeout(submittedTimeoutRef.current)
+      submittedTimeoutRef.current = setTimeout(() => {
+        setSubmitted(false)
+        lockedRef.current = false
+      }, 3000)
     } catch (caught) {
+      lockedRef.current = false
       setError(describeApiError(caught))
     } finally {
+      setSyncing(false)
       setSubmitting(false)
     }
   }
@@ -301,13 +337,14 @@ export function QuickOrderCard({ onTransactionCreated }: QuickOrderCardProps) {
 
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || submitted}
+          aria-busy={syncing}
           className="w-full py-2 bg-[#06b6d4] hover:bg-[#4cd7f6] text-[#003640] text-xs font-semibold rounded-lg shadow-md transition-all flex items-center justify-center gap-1.5 mt-0.5 disabled:opacity-50"
         >
           <span className="material-symbols-outlined text-[18px]">
-            {submitted ? 'check_circle' : 'bolt'}
+            {submitted ? 'check_circle' : syncing ? 'sync' : 'bolt'}
           </span>
-          <span>{submitted ? '¡Transacción Registrada!' : submitting ? 'Registrando…' : 'Registrar Transacción'}</span>
+          <span>{submitted ? '¡Transacción Registrada!' : syncing ? 'Actualizando posiciones…' : submitting ? 'Registrando…' : 'Registrar Transacción'}</span>
         </button>
       </form>
     </div>

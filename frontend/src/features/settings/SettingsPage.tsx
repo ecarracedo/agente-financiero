@@ -10,7 +10,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useLocation } from 'react-router'
 
 import { api } from '../../api/client'
-import type { PortfolioPosition, TickerAliasResponse } from '../../api/client'
+import type { DerivedTickerResponse, PortfolioPosition, TickerAliasResponse } from '../../api/client'
+import { ApiError } from '../../api/http'
 import { TickerSearch } from '../../components/TickerSearch'
 import type { TickerSuggestion } from '../../components/TickerSearch'
 import {
@@ -41,6 +42,26 @@ import {
   subscribeRefreshMinutes,
   writeRefreshMinutes,
 } from './refreshInterval'
+
+/** Options for the derived-ticker FX source selector. */
+type DerivedFxSource = 'ccl' | 'mep' | 'none'
+
+/**
+ * Parse a positive factor typed by the user.
+ *
+ * Accepts both `1.234,56` and `1234.56`, mirroring the manual sell price in
+ * the holdings table, and returns `null` for anything else so the preview
+ * and the save action can refuse non-positive factors locally.
+ */
+function parseDerivedFactor(raw: string): number | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  const normalized = trimmed.includes(',')
+    ? trimmed.replaceAll('.', '').replace(',', '.')
+    : trimmed
+  const value = Number(normalized)
+  return Number.isFinite(value) && value > 0 ? value : null
+}
 
 /**
  * Editable list of values.
@@ -203,6 +224,15 @@ export function SettingsPage() {
   const [perHundred, setPerHundred] = useState<string[]>([])
   const [perHundredDraft, setPerHundredDraft] = useState('')
   const [perHundredSaving, setPerHundredSaving] = useState(false)
+  const [derivedTickers, setDerivedTickers] = useState<DerivedTickerResponse[]>([])
+  const [derivedDraft, setDerivedDraft] = useState('')
+  const [derivedSource, setDerivedSource] = useState('')
+  const [derivedCurrency, setDerivedCurrency] = useState('ARS')
+  const [derivedFxSource, setDerivedFxSource] = useState<DerivedFxSource>('ccl')
+  const [derivedFactor, setDerivedFactor] = useState('1')
+  const [derivedPreview, setDerivedPreview] = useState<string | null>(null)
+  const [derivedSaving, setDerivedSaving] = useState(false)
+  const [derivedError, setDerivedError] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
@@ -236,10 +266,60 @@ export function SettingsPage() {
       .catch(() => {
         // Keep the empty list when the settings source is unavailable.
       })
+    api
+      .listDerivedTickers()
+      .then((response) => {
+        if (active) setDerivedTickers(response)
+      })
+      .catch(() => {
+        // Keep the empty list when the settings source is unavailable.
+      })
     return () => {
       active = false
     }
   }, [settingsVisible])
+
+  // Live preview of a derived price: reference quote × factor × FX. Debounced
+  // so typing a reference ticker does not fire a request per keystroke.
+  useEffect(() => {
+    const source = derivedSource.trim().toUpperCase()
+    const factor = parseDerivedFactor(derivedFactor)
+    if (!source || factor === null) {
+      setDerivedPreview(null)
+      return
+    }
+    let active = true
+    const timer = setTimeout(() => {
+      Promise.all([marketApi.getAnalysis(source, '1mo'), api.getDollarRates()])
+        .then(([analysis, rates]) => {
+          if (!active) return
+          const sourcePrice = analysis.current_price ? Number(analysis.current_price) : null
+          const fxRaw = derivedFxSource === 'none' ? '1' : rates[derivedFxSource]
+          const fx = fxRaw ? Number(fxRaw) : null
+          if (
+            sourcePrice === null ||
+            !Number.isFinite(sourcePrice) ||
+            fx === null ||
+            !Number.isFinite(fx)
+          ) {
+            setDerivedPreview(null)
+            return
+          }
+          const currency = derivedCurrency.trim().toUpperCase() || 'ARS'
+          const value = sourcePrice * factor * fx
+          setDerivedPreview(
+            `$ ${value.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`,
+          )
+        })
+        .catch(() => {
+          if (active) setDerivedPreview(null)
+        })
+    }, 400)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [derivedSource, derivedFxSource, derivedFactor, derivedCurrency])
 
   const aliasByTicker = new Map(
     aliases.map((alias) => [alias.broker_ticker.toUpperCase(), alias]),
@@ -331,6 +411,72 @@ export function SettingsPage() {
 
   async function removePercentOfPar(ticker: string) {
     await savePercentOfPar(perHundred.filter((entry) => entry !== ticker))
+  }
+
+  /**
+   * Create or replace a derived ticker from the form data.
+   *
+   * Client-side checks mirror the API rules (non-empty tickers, ISO currency,
+   * positive factor) so mistakes surface inline; the backend detail is shown
+   * when it rejects the definition (for example a reference that does not
+   * quote).
+   */
+  async function saveDerived() {
+    const ticker = derivedDraft.trim().toUpperCase()
+    const sourceTicker = derivedSource.trim().toUpperCase()
+    const currency = derivedCurrency.trim().toUpperCase()
+    const factor = parseDerivedFactor(derivedFactor)
+    if (!ticker || !sourceTicker) {
+      setDerivedError('Completá el ticker creado y la referencia.')
+      return
+    }
+    if (ticker === sourceTicker) {
+      setDerivedError('El ticker creado debe ser distinto de la referencia.')
+      return
+    }
+    if (!/^[A-Z]{3}$/.test(currency)) {
+      setDerivedError('La moneda debe tener 3 letras (ej.: ARS).')
+      return
+    }
+    if (factor === null) {
+      setDerivedError('El factor debe ser un número positivo.')
+      return
+    }
+    setDerivedSaving(true)
+    setDerivedError(null)
+    try {
+      const saved = await api.createDerivedTicker({
+        ticker,
+        source_ticker: sourceTicker,
+        currency,
+        fx_source: derivedFxSource,
+        factor: String(factor),
+      })
+      setDerivedTickers((prev) => [
+        ...prev.filter((entry) => entry.ticker.toUpperCase() !== ticker),
+        saved,
+      ])
+      setDerivedDraft('')
+      setDerivedSource('')
+      setDerivedFactor('1')
+    } catch (caught) {
+      setDerivedError(
+        caught instanceof ApiError && typeof caught.detail === 'string'
+          ? caught.detail
+          : 'No se pudo crear el activo derivado.',
+      )
+    } finally {
+      setDerivedSaving(false)
+    }
+  }
+
+  async function removeDerived(ticker: string) {
+    try {
+      await api.deleteDerivedTicker(ticker)
+      setDerivedTickers((prev) => prev.filter((entry) => entry.ticker !== ticker))
+    } catch {
+      // Keep the row when the delete fails.
+    }
   }
 
   return (
@@ -597,6 +743,162 @@ export function SettingsPage() {
                     type="button"
                     aria-label={`Quitar ticker ${ticker}`}
                     onClick={() => void removePercentOfPar(ticker)}
+                    className="text-[#869397] hover:text-[#ff7f8b] transition-colors"
+                  >
+                    <span aria-hidden="true" className="material-symbols-outlined text-[14px]">
+                      close
+                    </span>
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-[#181c24]/80 backdrop-blur-md rounded-xl border border-[#3d494c]/30 overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#3d494c]/20">
+          <h2 className="text-sm font-semibold text-white">Activos derivados</h2>
+          <p className="text-xs text-[#869397] mt-1">
+            Creá un ticker que no cotiza en ningún lado (por ejemplo BTC-ARS) y valualo
+            desde una referencia que sí cotiza (BTC-USD), multiplicada por el factor y
+            el tipo de cambio elegidos.
+          </p>
+        </div>
+        <div className="px-6 py-4 flex flex-col gap-4">
+          <div className="grid grid-cols-2 gap-2">
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="derived-ticker"
+                className="text-[10px] font-mono text-[#869397] uppercase"
+              >
+                Ticker creado
+              </label>
+              <input
+                id="derived-ticker"
+                type="text"
+                value={derivedDraft}
+                onChange={(event) => setDerivedDraft(event.target.value)}
+                placeholder="Ej.: BTC-ARS"
+                className="bg-[#1c2028] px-2.5 py-1.5 rounded-lg border border-[#3d494c]/30 text-xs font-mono text-white placeholder-[#869397] focus:outline-none focus:border-[#4cd7f6]"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="derived-currency"
+                className="text-[10px] font-mono text-[#869397] uppercase"
+              >
+                Moneda
+              </label>
+              <input
+                id="derived-currency"
+                type="text"
+                value={derivedCurrency}
+                onChange={(event) => setDerivedCurrency(event.target.value)}
+                placeholder="ARS"
+                maxLength={3}
+                className="bg-[#1c2028] px-2.5 py-1.5 rounded-lg border border-[#3d494c]/30 text-xs font-mono text-white placeholder-[#869397] focus:outline-none focus:border-[#4cd7f6]"
+              />
+            </div>
+          </div>
+
+          <TickerSearch
+            id="derived-source"
+            label="Ticker de referencia"
+            value={derivedSource}
+            onChange={setDerivedSource}
+            search={marketApi.searchTickers}
+            placeholder="Buscar activo que sí cotiza…"
+            density="compact"
+          />
+
+          <div className="grid grid-cols-2 gap-2">
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="derived-fx-source"
+                className="text-[10px] font-mono text-[#869397] uppercase"
+              >
+                Fuente de cambio
+              </label>
+              <select
+                id="derived-fx-source"
+                value={derivedFxSource}
+                onChange={(event) =>
+                  setDerivedFxSource(event.target.value as DerivedFxSource)
+                }
+                className="bg-[#1c2028] px-2.5 py-1.5 rounded-lg border border-[#3d494c]/30 text-xs font-mono text-white focus:outline-none focus:border-[#4cd7f6]"
+              >
+                <option value="ccl">CCL</option>
+                <option value="mep">MEP</option>
+                <option value="none">Solo factor</option>
+              </select>
+            </div>
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="derived-factor"
+                className="text-[10px] font-mono text-[#869397] uppercase"
+              >
+                Factor
+              </label>
+              <input
+                id="derived-factor"
+                type="text"
+                inputMode="decimal"
+                value={derivedFactor}
+                onChange={(event) => setDerivedFactor(event.target.value)}
+                placeholder="1"
+                className="bg-[#1c2028] px-2.5 py-1.5 rounded-lg border border-[#3d494c]/30 text-xs font-mono text-white placeholder-[#869397] focus:outline-none focus:border-[#4cd7f6]"
+              />
+            </div>
+          </div>
+
+          {derivedPreview ? (
+            <p className="text-xs font-mono text-[#bcc9cd]">
+              Precio derivado estimado:{' '}
+              <span className="text-white font-bold">{derivedPreview}</span>
+            </p>
+          ) : (
+            <p className="text-[11px] text-[#869397]">
+              La vista previa se calcula con la cotización y el tipo de cambio actuales.
+              El histórico del gráfico se convierte con el cambio de hoy.
+            </p>
+          )}
+
+          {derivedError ? (
+            <p role="alert" className="text-xs font-mono text-[#ffb4ab]">
+              {derivedError}
+            </p>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={() => void saveDerived()}
+            disabled={derivedSaving}
+            className="w-full py-2 bg-[#06b6d4] hover:bg-[#4cd7f6] text-[#003640] text-xs font-semibold rounded-lg shadow-md disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {derivedSaving ? 'Guardando…' : 'Crear activo derivado'}
+          </button>
+
+          <div className="flex flex-col gap-2 pt-2 border-t border-[#3d494c]/20">
+            <span className="text-[10px] font-mono uppercase tracking-wide text-[#869397]">
+              Activos derivados configurados
+            </span>
+            {derivedTickers.length === 0 ? (
+              <p className="text-xs text-[#869397]">Ningún activo derivado configurado.</p>
+            ) : (
+              derivedTickers.map((entry) => (
+                <div
+                  key={entry.ticker}
+                  className="flex items-center justify-between gap-2 rounded-lg bg-[#1c2028] border border-[#3d494c]/40 px-3 py-2 text-xs font-mono text-[#bcc9cd]"
+                >
+                  <span>
+                    <span className="text-[#4cd7f6]">{entry.ticker}</span>
+                    {` desde ${entry.source_ticker} · ${entry.currency} · ${entry.fx_source.toUpperCase()} · factor ${entry.factor}`}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Quitar activo derivado ${entry.ticker}`}
+                    onClick={() => void removeDerived(entry.ticker)}
                     className="text-[#869397] hover:text-[#ff7f8b] transition-colors"
                   >
                     <span aria-hidden="true" className="material-symbols-outlined text-[14px]">

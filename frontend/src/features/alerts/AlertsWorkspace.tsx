@@ -38,6 +38,7 @@ interface AlertTarget {
   currency: string | null
   broker: string | null
   category: string | null
+  quantity: string | null
   scope: TargetScope
 }
 
@@ -126,6 +127,7 @@ export function AlertsWorkspace() {
         currency: position.currency,
         broker: position.broker,
         category: position.category,
+        quantity: position.quantity,
         scope: 'portfolio' as const,
       }))
     : []
@@ -139,6 +141,7 @@ export function AlertsWorkspace() {
           currency: null,
           broker: null,
           category: null,
+          quantity: null,
           scope: 'wishlist',
         }
       : null
@@ -321,6 +324,7 @@ export function AlertsWorkspace() {
                 }
                 broker={selected.broker}
                 category={selected.category}
+                quantity={selected.quantity}
                 scope={selected.scope}
                 alert={selectedAlert}
                 initialTargetPrice={

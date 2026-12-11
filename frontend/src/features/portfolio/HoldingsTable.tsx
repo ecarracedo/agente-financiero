@@ -2,7 +2,7 @@
  * Holdings table for the portfolio workspace.
  */
 
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Link } from 'react-router'
 
 import type { PortfolioPosition, TickerAliasResponse } from '../../api/client'
@@ -95,25 +95,38 @@ function TotalCell({ position, currentPrice }: { position: PortfolioPosition; cu
   )
 }
 
-function PriceCell({ amount }: { amount: string }) {
+/**
+ * Return the display multiplier for a per-unit price.
+ *
+ * Fractional positions (quantity below one unit, the norm for crypto held as
+ * a fraction of a coin) read as the value of the held amount instead of a
+ * whole-coin price: 0.00019708 BTC at $82.206.395 shows ~$16.202, the same
+ * amount the Total column reports. Whole-unit positions keep the per-unit
+ * convention every other asset uses.
+ */
+function displayScale(quantity: string): number {
+  const qty = Number(quantity)
+  return Number.isFinite(qty) && qty > 0 && qty < 1 ? qty : 1
+}
+
+function PriceCell({ amount, quantity }: { amount: string; quantity: string }) {
   const num = Number(amount)
   if (!Number.isFinite(num)) return <span className="font-mono text-xs text-[#869397]">—</span>
-  const formatted = num.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const formatted = (num * displayScale(quantity)).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   return <span className="font-mono text-xs text-white">$ {formatted}</span>
 }
 
-function CurrentPriceCell({ currentPrice }: { currentPrice: string | null }) {
+function CurrentPriceCell({ currentPrice, quantity }: { currentPrice: string | null; quantity: string }) {
   if (!currentPrice) return <span className="font-mono text-xs text-[#869397]">—</span>
   const num = Number(currentPrice)
   if (!Number.isFinite(num)) return <span className="font-mono text-xs text-[#869397]">—</span>
-  const formatted = num.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const formatted = (num * displayScale(quantity)).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   return <span className="font-mono text-xs text-white">$ {formatted}</span>
 }
 
 function makeColumns(
   getQuote: (ticker: string) => QuoteState,
-  onSellAll: (position: PortfolioPosition, price: string) => void,
-  sellingTicker: string | null,
+  renderActions: (position: PortfolioPosition) => ReactNode,
   onUpdate: (position: PortfolioPosition, payload: PositionPatch) => void,
   brokers: string[],
   categories: string[],
@@ -169,13 +182,13 @@ function makeColumns(
       key: 'average_price',
       header: 'Ponderado',
       align: 'center',
-      render: (position) => <PriceCell amount={position.average_price} />,
+      render: (position) => <PriceCell amount={position.average_price} quantity={position.quantity} />,
     },
     {
       key: 'current_price',
       header: 'Actual',
       align: 'center',
-      render: (position) => <CurrentPriceCell currentPrice={getQuote(position.ticker).price} />,
+      render: (position) => <CurrentPriceCell currentPrice={getQuote(position.ticker).price} quantity={position.quantity} />,
     },
     {
       key: 'total',
@@ -223,32 +236,19 @@ function makeColumns(
       key: 'actions',
       header: '',
       align: 'right',
-      render: (position) => {
-        const quote = getQuote(position.ticker)
-        const canSell = quote.status === 'ready' && quote.price
-        const isSelling = sellingTicker === position.ticker
-        return (
-          <button
-            type="button"
-            disabled={!canSell || isSelling}
-            onClick={() => {
-              if (quote.price) {
-                onSellAll(position, quote.price)
-              }
-            }}
-            className="px-2 py-1 text-xs font-mono rounded bg-[#ff7f8b]/10 text-[#ff7f8b] border border-[#ff7f8b]/30 hover:bg-[#ff7f8b]/20 disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            {isSelling ? 'Vendiendo...' : 'Vender'}
-          </button>
-        )
-      },
+      render: (position) => renderActions(position),
     },
   ]
 }
 
 export interface HoldingsTableProps {
   positions: PortfolioPosition[]
-  onPositionsChange?: () => void
+  /**
+   * Called after a mutation. When it returns a promise, the sell action
+   * stays in its paused "Eliminando…" state until that promise settles, so
+   * the row is gone before another sale can start.
+   */
+  onPositionsChange?: () => Promise<void> | void
 }
 
 /**
@@ -256,7 +256,11 @@ export interface HoldingsTableProps {
  */
 export function HoldingsTable({ positions, onPositionsChange }: HoldingsTableProps) {
   const [quotes, setQuotes] = useState<Record<string, QuoteState>>({})
-  const [sellingTicker, setSellingTicker] = useState<string | null>(null)
+  // Identity of the position being sold, or null. While set, every sell
+  // action in the table is locked: one sale at a time, held in its paused
+  // state until the row has effectively been removed by the refresh.
+  const [sellingKey, setSellingKey] = useState<string | null>(null)
+  const sellingRef = useRef<string | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
   const [drafts, setDrafts] = useState<Record<string, PositionPatch>>({})
@@ -264,6 +268,9 @@ export function HoldingsTable({ positions, onPositionsChange }: HoldingsTablePro
   const [brokerFilter, setBrokerFilter] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
   const [aliases, setAliases] = useState<TickerAliasResponse[]>([])
+  const [manualSellKey, setManualSellKey] = useState<string | null>(null)
+  const [manualSellPrice, setManualSellPrice] = useState('')
+  const [manualSellError, setManualSellError] = useState<string | null>(null)
 
   const refreshMinutes = useSyncExternalStore(
     subscribeRefreshMinutes,
@@ -348,8 +355,11 @@ export function HoldingsTable({ positions, onPositionsChange }: HoldingsTablePro
   }
 
   const handleSellAll = async (position: PortfolioPosition, price: string) => {
+    if (sellingRef.current !== null) return false
+    const key = positionKey(position)
+    sellingRef.current = key
+    setSellingKey(key)
     try {
-      setSellingTicker(position.ticker)
       await api.createTransaction({
         ticker: position.ticker,
         broker: position.broker,
@@ -360,12 +370,151 @@ export function HoldingsTable({ positions, onPositionsChange }: HoldingsTablePro
         currency: position.currency,
         occurred_at: new Date().toISOString(),
       })
-      onPositionsChange?.()
+      // Hold the paused state until the parent refresh has settled and the
+      // sold row is effectively gone; releasing at the POST answer made the
+      // button flip back to "Vender" and the table jump when the reload
+      // landed a moment later.
+      try {
+        await onPositionsChange?.()
+      } catch {
+        // The sale is already recorded; the next refresh reconciles the row.
+      }
+      return true
     } catch (error) {
       console.error('Failed to sell position', error)
+      return false
     } finally {
-      setSellingTicker(null)
+      sellingRef.current = null
+      setSellingKey(null)
     }
+  }
+
+  /**
+   * Read a price typed by the user, accepting both `1.234,56` and `1234.56`.
+   *
+   * Returns the numeric value only when it is positive and finite, so a typo
+   * never reaches the API as a sale price.
+   */
+  function parseSellPrice(raw: string): number | null {
+    const trimmed = raw.trim()
+    if (!trimmed) return null
+    const normalized = trimmed.includes(',')
+      ? trimmed.replaceAll('.', '').replace(',', '.')
+      : trimmed
+    const value = Number(normalized)
+    return Number.isFinite(value) && value > 0 ? value : null
+  }
+
+  function startManualSell(position: PortfolioPosition) {
+    if (sellingRef.current !== null) return
+    setManualSellKey(positionKey(position))
+    setManualSellPrice('')
+    setManualSellError(null)
+  }
+
+  function cancelManualSell() {
+    setManualSellKey(null)
+    setManualSellPrice('')
+    setManualSellError(null)
+  }
+
+  /**
+   * Close a position at a price the user types.
+   *
+   * Some instruments (matured letras, delisted tickers) stop returning a quote,
+   * and the API requires a positive unit price. Asking for the redemption price
+   * keeps the position closable without inventing a number the market never
+   * gave.
+   */
+  async function confirmManualSell(position: PortfolioPosition) {
+    const price = parseSellPrice(manualSellPrice)
+    if (price === null) {
+      setManualSellError('Precio inválido')
+      return
+    }
+    const sold = await handleSellAll(position, String(price))
+    if (sold) {
+      cancelManualSell()
+      return
+    }
+    setManualSellError('No se pudo registrar la venta')
+  }
+
+  /** Render the sell control: one-click when a quote exists, manual price otherwise. */
+  function renderSellActions(position: PortfolioPosition) {
+    const quote = getQuote(position.ticker)
+    const isSelling = sellingKey === positionKey(position)
+    const sellLocked = sellingKey !== null
+
+    if (manualSellKey === positionKey(position)) {
+      return (
+        <form
+          className="flex flex-col items-end gap-0.5"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void confirmManualSell(position)
+          }}
+        >
+          <div className="flex items-center gap-1">
+            <input
+              autoFocus
+              disabled={isSelling}
+              inputMode="decimal"
+              value={manualSellPrice}
+              onChange={(event) => {
+                setManualSellPrice(event.target.value)
+                setManualSellError(null)
+              }}
+              aria-label={`Precio de venta de ${position.ticker}`}
+              aria-invalid={manualSellError !== null}
+              placeholder="Precio"
+              className="w-20 px-1.5 py-0.5 rounded bg-[#1c2028] border border-[#3d494c]/30 text-xs font-mono text-white placeholder-[#869397] focus:outline-none focus:border-[#4cd7f6]"
+            />
+            <button
+              type="submit"
+              disabled={sellLocked}
+              aria-busy={isSelling}
+              className="px-2 py-1 min-w-[92px] text-center text-xs font-mono rounded bg-[#ff7f8b]/10 text-[#ff7f8b] border border-[#ff7f8b]/30 hover:bg-[#ff7f8b]/20 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {isSelling ? 'Eliminando…' : 'Vender'}
+            </button>
+            <button
+              type="button"
+              disabled={isSelling}
+              onClick={cancelManualSell}
+              aria-label="Cancelar venta"
+              className="px-1.5 py-1 text-xs font-mono rounded text-[#869397] hover:text-white disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              ✕
+            </button>
+          </div>
+          {manualSellError ? (
+            <span role="alert" className="text-[10px] font-mono text-[#ffb4ab]">
+              {manualSellError}
+            </span>
+          ) : null}
+        </form>
+      )
+    }
+
+    const canSellWithQuote = quote.status === 'ready' && quote.price !== null
+    return (
+      <button
+        type="button"
+        disabled={sellLocked || quote.status === 'loading'}
+        aria-busy={isSelling}
+        onClick={() => {
+          if (canSellWithQuote && quote.price) {
+            void handleSellAll(position, quote.price)
+            return
+          }
+          startManualSell(position)
+        }}
+        className="px-2 py-1 min-w-[92px] text-center text-xs font-mono rounded bg-[#ff7f8b]/10 text-[#ff7f8b] border border-[#ff7f8b]/30 hover:bg-[#ff7f8b]/20 disabled:opacity-40 disabled:cursor-not-allowed"
+      >
+        {isSelling ? 'Eliminando…' : 'Vender'}
+      </button>
+    )
   }
 
   const handleUpdate = async (position: PortfolioPosition, payload: PositionPatch) => {
@@ -493,10 +642,10 @@ export function HoldingsTable({ positions, onPositionsChange }: HoldingsTablePro
       </div>
       <DataTable
         caption="Holdings"
+        captionHidden
         columns={makeColumns(
           getQuote,
-          handleSellAll,
-          sellingTicker,
+          renderSellActions,
           handleUpdate,
           brokers,
           categories,

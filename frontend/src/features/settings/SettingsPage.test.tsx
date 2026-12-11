@@ -249,4 +249,83 @@ describe('SettingsPage', () => {
       expect(settings.getByRole('button', { name: 'Quitar ticker YFCOO.BA' })).toBeInTheDocument()
     })
   })
+
+  /**
+   * Derived tickers.
+   *
+   * A synthetic ticker such as BTC-ARS is priced from a quoting reference
+   * (BTC-USD) times a factor and an FX rate, configured entirely here.
+   */
+  describe('activos derivados', () => {
+    it('starts with no derived tickers', async () => {
+      renderWithRouter({ initialEntries: ['/configuracion'] })
+
+      const settings = within(await settingsSection())
+
+      expect(
+        await settings.findByText('Ningún activo derivado configurado.'),
+      ).toBeInTheDocument()
+    })
+
+    it('previews the derived price from the reference quote and CCL', async () => {
+      renderWithRouter({ initialEntries: ['/configuracion'] })
+
+      const settings = within(await settingsSection())
+      // The mock analysis quotes 190.00 and the mock CCL is 1000, so the
+      // derived preview is 190 × 1 × 1000.
+      fireEvent.change(await settings.findByLabelText('Ticker de referencia'), {
+        target: { value: 'BTC-USD' },
+      })
+
+      expect(await settings.findByText('$ 190.000,00 ARS')).toBeInTheDocument()
+    })
+
+    it('creates a derived ticker, lists it and can remove it', async () => {
+      renderWithRouter({ initialEntries: ['/configuracion'] })
+
+      const settings = within(await settingsSection())
+      fireEvent.change(await settings.findByLabelText('Ticker creado'), {
+        target: { value: 'BTC-ARS' },
+      })
+      fireEvent.change(settings.getByLabelText('Ticker de referencia'), {
+        target: { value: 'BTC-USD' },
+      })
+      fireEvent.click(settings.getByRole('button', { name: 'Crear activo derivado' }))
+
+      await waitFor(() =>
+        expect(
+          settings.getByRole('button', { name: 'Quitar activo derivado BTC-ARS' }),
+        ).toBeInTheDocument(),
+      )
+      expect(settings.getByText(/desde BTC-USD · ARS · CCL · factor 1/)).toBeInTheDocument()
+
+      fireEvent.click(
+        settings.getByRole('button', { name: 'Quitar activo derivado BTC-ARS' }),
+      )
+      await waitFor(() =>
+        expect(settings.getByText('Ningún activo derivado configurado.')).toBeInTheDocument(),
+      )
+    })
+
+    it('rejects a non-positive factor without saving', async () => {
+      renderWithRouter({ initialEntries: ['/configuracion'] })
+
+      const settings = within(await settingsSection())
+      fireEvent.change(await settings.findByLabelText('Ticker creado'), {
+        target: { value: 'BTC-ARS' },
+      })
+      fireEvent.change(settings.getByLabelText('Ticker de referencia'), {
+        target: { value: 'BTC-USD' },
+      })
+      fireEvent.change(settings.getByLabelText('Factor'), {
+        target: { value: '0' },
+      })
+      fireEvent.click(settings.getByRole('button', { name: 'Crear activo derivado' }))
+
+      expect(await settings.findByRole('alert')).toHaveTextContent(
+        'El factor debe ser un número positivo.',
+      )
+      expect(settings.getByText('Ningún activo derivado configurado.')).toBeInTheDocument()
+    })
+  })
 })

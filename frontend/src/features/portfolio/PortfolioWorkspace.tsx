@@ -25,7 +25,7 @@ export interface PortfolioWorkspaceProps {
 /** Render the institutional portfolio dashboard. */
 export function PortfolioWorkspace({ refreshToken = 0 }: PortfolioWorkspaceProps) {
   const [internalVersion, setInternalVersion] = useState(0)
-  const { status, data, error, reload } = usePortfolio(refreshToken + internalVersion)
+  const { status, data, error, reload, applyCreatedPosition } = usePortfolio(refreshToken)
   const version = refreshToken + internalVersion
 
   return (
@@ -46,7 +46,17 @@ export function PortfolioWorkspace({ refreshToken = 0 }: PortfolioWorkspaceProps
               <HistoricalChartCard />
             </div>
             <div className="lg:col-span-4">
-              <QuickOrderCard onTransactionCreated={() => setInternalVersion((v) => v + 1)} />
+              <QuickOrderCard
+                onTransactionCreated={async (created, identity) => {
+                  // Reflect the returned position at once, then await the
+                  // positions refetch: the card stays locked for both, so a
+                  // new order cannot be recorded against stale holdings.
+                  // Valuations refresh in the background inside `reload`.
+                  applyCreatedPosition(created, identity)
+                  setInternalVersion((v) => v + 1)
+                  await reload()
+                }}
+              />
             </div>
           </div>
 

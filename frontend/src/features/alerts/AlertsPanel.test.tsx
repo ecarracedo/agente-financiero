@@ -86,6 +86,45 @@ describe('AlertsPanel', () => {
     expect(screen.getByLabelText('Precio objetivo')).toHaveValue('140.00')
   })
 
+  it('shows what the target is worth for a fractional position, without converting it', async () => {
+    vi.mocked(alertApi.configurePortfolio).mockResolvedValue({ configured: true })
+
+    render(
+      <AlertsPanel
+        ticker="BTC-ARS"
+        currency="ARS"
+        broker="BINANCE"
+        category="Cripto"
+        scope="portfolio"
+        quantity="0.5"
+        initialTargetPrice="300"
+      />,
+    )
+
+    // Traditional configuration: the +50% preset writes the per-unit target
+    // (300 -> 450) exactly as before; the legend only translates it to the
+    // held amount (450 × 0.5 = 225).
+    fireEvent.click(screen.getByRole('button', { name: '+50%' }))
+
+    expect(screen.getByLabelText('Precio objetivo')).toHaveValue('450.00')
+    expect(await screen.findByText(/Equivale a/)).toBeInTheDocument()
+    expect(screen.getByText(/225,00/)).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Precio objetivo'), {
+      target: { value: '40000' },
+    })
+    expect(await screen.findByText(/20\.000,00/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /guardar alerta/i }))
+
+    await waitFor(() =>
+      expect(alertApi.configurePortfolio).toHaveBeenCalledWith(
+        'BTC-ARS',
+        expect.objectContaining({ target_price: '40000' }),
+      ),
+    )
+  })
+
   it('shows a message and sends nothing when the target price is empty', async () => {
     render(<AlertsPanel ticker="MSFT" currency={null} scope="wishlist" />)
 
@@ -95,4 +134,5 @@ describe('AlertsPanel', () => {
     expect(alertApi.configureWishlist).not.toHaveBeenCalled()
     expect(screen.queryByText('Alerta guardada.')).not.toBeInTheDocument()
   })
+
 })

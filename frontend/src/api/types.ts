@@ -728,6 +728,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/derived-tickers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Derived Tickers
+         * @description Return the user-defined derived tickers.
+         */
+        get: operations["list_derived_tickers_api_v1_derived_tickers_get"];
+        put?: never;
+        /**
+         * Add Derived Ticker
+         * @description Define a derived ticker from a reference that currently quotes.
+         *
+         *     The reference must quote right now and must not itself be a derived
+         *     ticker (conversion is one level deep), so a definition can never be
+         *     created against a symbol that yields no price.
+         */
+        post: operations["add_derived_ticker_api_v1_derived_tickers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/derived-tickers/{ticker}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Derived Ticker
+         * @description Delete a derived ticker definition.
+         */
+        delete: operations["delete_derived_ticker_api_v1_derived_tickers__ticker__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/splits": {
         parameters: {
             query?: never;
@@ -907,6 +955,44 @@ export interface components {
             gain_loss_percent: string | null;
             /** Unpriced Tickers */
             unpriced_tickers: string[];
+        };
+        /**
+         * DerivedTickerCreateRequest
+         * @description Body defining a derived ticker priced from a quoting reference.
+         */
+        DerivedTickerCreateRequest: {
+            /** Ticker */
+            ticker: string;
+            /** Source Ticker */
+            source_ticker: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Fx Source
+             * @default ccl
+             */
+            fx_source: string;
+            /**
+             * Factor
+             * @default 1
+             */
+            factor: number | string;
+        };
+        /**
+         * DerivedTickerResponse
+         * @description Expose one user-defined derived ticker definition.
+         */
+        DerivedTickerResponse: {
+            /** Ticker */
+            ticker: string;
+            /** Source Ticker */
+            source_ticker: string;
+            /** Currency */
+            currency: string;
+            /** Fx Source */
+            fx_source: string;
+            /** Factor */
+            factor: string;
         };
         /**
          * DollarRatesResponse
@@ -2850,6 +2936,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PercentOfParTickersResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_derived_tickers_api_v1_derived_tickers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                agente_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DerivedTickerResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_derived_ticker_api_v1_derived_tickers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                agente_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DerivedTickerCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DerivedTickerResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_derived_ticker_api_v1_derived_tickers__ticker__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticker: string;
+            };
+            cookie?: {
+                agente_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MutationResponse"];
                 };
             };
             /** @description Validation Error */

@@ -1,0 +1,40 @@
+# OHLCV candlestick chart (TradingView-style)
+
+Objective: add `open` and `volume` to the historical series and render a TradingView-style candlestick chart (candles + volume pane) on the dynamic asset page `/activo/<ticker>`, reusing current daily periods; intraday timeframes are out of scope.
+Branch: none (no commit/push/merge authorization)
+Delivery strategy: single inline unit; no commits without authorization
+Test runner: backend `python -m pytest backend -q`; frontend `npx vitest run --pool=threads --maxWorkers=2`
+
+## Specs
+- S1 — Backend `PricePoint` gains optional `open` and `volume`; `close`/`high`/`low` unchanged. Optional fields default `null`; close-only providers (PPI) stay valid.
+- S2 — `YFinanceMarketDataProvider.get_historical_series` reads provider `Open` and `Volume`. Missing/invalid/non-finite `Open` or `Volume` → `null` (never invented). `open` gets the same per-100-nominal bond scaling as `close`/`high`/`low`; `volume` is never scaled. `Volume` of `0` is kept; missing `Volume` → `null`.
+- S3 — `CompositeMarketDataProvider.get_historical_series` propagates `open`/`volume`, same scaling rules as S2; PPI-only results keep `null`.
+- S4 — `GET /api/v1/analysis/{ticker}` `PricePointResponse` exposes optional `open` (canonical money string) and `volume` (canonical quantity string); `null` when unavailable. OpenAPI snapshot `frontend/openapi.json`, generated `frontend/src/api/types.ts`, and MSW mocks stay in sync; `test_openapi_snapshot` + `npm run check:api-drift` pass.
+- S5 — Frontend adds `lightweight-charts` (TradingView Lightweight Charts v5). New `CandlestickChart` renders a candlestick series + volume histogram pane, dark theme matching app tokens, real data only. Candles require `open`+`high`+`low`+`close`; bars lacking any are omitted from the candle layer, volume histogram uses `volume` where present. PPI/close-only assets keep working.
+- S6 — `AssetWorkspace` chart gains a "Velas" mode alongside "Línea"/"Área". Candles + volume render when OHLCV is available; it falls back to the existing line/area `MarketChart` when OHLC is insufficient. Period selector unchanged; user's "TradingView-like" intent maps to daily candles + volume. No intraday (phase 2).
+- S7 — Original asset-page behavior preserved: position, transactions, metrics, signals, unknown-ticker handling, period refetch; money format `$ 1.000,00 CODE`; labels `text-[10px] font-mono ... uppercase`; Spanish UI copy; `null` → `—`.
+- S8 — ODD test discipline: RED→GREEN per rule; backend pytest green; frontend vitest + lint + build + `npm run check:api-drift` green; changelogs `[Unreleased]` in `CHANGELOG.md` and `CHANGELOG_es.md`.
+- S9 (verbatim user) — "podemos tener algun tipo de grafico similar a tradingview?"
+- S10 (verbatim user) — "Bien sumemos"
+
+## Tasks
+- T1 — S1, S2, S3 — backend domain `PricePoint.open`/`volume` + adapters — inline — done. Evidence: `backend/app/domain/analysis.py`, `market_data.py` (`read_optional_price_column` for `Open`, new `read_optional_volume_column`; `_scale_price_if_bond` on `open` only), `composite_market_data.py`; RED→GREEN tests `test_historical_series_carries_open_and_volume_from_provider`, `test_open_scales_per_hundred_for_bonds_but_volume_does_not`, `test_open_and_volume_are_none_when_provider_omits_them`, `test_invalid_open_and_volume_are_dropped_not_invented`, `test_composite_propagates_open_and_volume_scaling_open_not_volume`.
+- T2 — S4 — `PricePointResponse.open`/`volume` + regenerate OpenAPI snapshot + generated types + MSW mocks — inline — done. Evidence: `backend/app/api/schemas.py` (`OptionalMoneyString`, `QuantityString|None`); `frontend/openapi.json`; `frontend/src/api/types.ts`; updated contract tests; `test_openapi_snapshot` + `check:api-drift` green.
+- T3 — S5 — install `lightweight-charts@5.3.0`, `CandlestickChart.tsx` + pure `candles.ts` (`toCandles`/`toVolume`/`hasCandlestickData`) — inline — done. Evidence: v5 `createChart`+`CandlestickSeries`+`HistogramSeries`, volume pane `panes()[1]`, dark tokens, no-canvas guard; RED→GREEN `candles.test.ts`, `CandlestickChart.test.tsx`.
+- T4 — S6, S7 — integrate "Velas" mode in `AssetWorkspace`, fallback to line/area — inline — done. Evidence: `AssetChartMode`, `MODE_OPTIONS` (Línea/Área/Velas), `canShowCandles`, `AssetWorkspace.test.tsx` candlestick test; existing asset tests still green.
+- T5 — S8 — backend + frontend tests, lint, build, drift checks; changelogs; this doc closure — inline — done. Evidence: backend 324 passed; frontend 247 passed; lint clean; build OK; `check:api-drift` OK; `CHANGELOG.md`/`CHANGELOG_es.md`. Also corrected earlier asset-page note that volume was omitted.
+
+## Risk
+Risk: item 5 (adds `lightweight-charts` runtime dependency; lockfile change, bundle weight; canvas rendering not exercisable in jsdom, so real-browser visual verification is a manual follow-up). Additive optional contract fields (`open`, `volume`) are not breaking; OpenAPI + generated types regenerated in sync.
+
+## Log
+- L1 — User original request (verbatim): "podemos tener algun tipo de grafico similar a tradingview?"
+- L2 — User correction (verbatim): "Bien sumemos" (approves adding `open`+`volume` backend + candles/volume, option 1; intraday phase 2). Follow-up question (verbatim): "y porque no hay open y volume?"
+- L3 — Chose TradingView **Lightweight Charts v5** (open source, canvas, candlestick + volume pane) over hand-rolled SVG and over the TradingView iframe widget: real OHLCV data, app-controlled styling, no external script/CSP. Honest tradeoff: new runtime dependency (Risk item 5); new bundle weight.
+- L4 — Confirmed backend currently returns only `close`+`high`+`low`; `PricePoint` history is close-oriented; provider is yfinance (OHLCV available) with PPI fallback (history empty → close-only). Additive optional fields keep contract backward compatible.
+- L5 — Volume contract: non-negative canonical quantity string, never money-scaled; `open` money string with bond per-100 scaling; `volume=0` kept, missing → `null`.
+- L6 — Route: inline (one coherent feature; no independent parallel units; no authorized writers). **Risk: item 5** (adds `lightweight-charts` runtime dependency) + additive contract change. 
+- L8 — User request (verbatim): "podes lo mismo en Linea/Area para que quede unificado?" Changed `CandlestickChart` into a unified Lightweight Charts renderer (`mode: line|area|candles`); all three `AssetWorkspace` modes share volume pane, crosshair, zoom/pan, transaction markers, last-close line; dropped recharts `MarketChart` from the asset page (still used by wishlist); added `toClosePoints`. Fallback when `mode==='candles'` && insufficient OHLC → line. `MarketChart` `price-range-band` shading not carried over (not requested).
+- L9 — User request (verbatim): "se puede ampliar que ocupe el ancho de la card?" `autoSize` on, container `w-full`, removed `overflow-x-auto`, `width` prop now a fallback; full card width.
+- L10 — Re-verification after unify + width: backend untouched; frontend 252 passed, lint clean, build OK. Two unrelated suite flakes (`PortfolioWorkspace`, `AlertToaster`, varying per run; each passes isolated; re-run full suite green). No independent verifier re-run for these scoped frontend changes; earlier verifier attempt remains unavailable (scratch timeout), not a PASS.
+- L11 — User request (verbatim): "Es posible que el grafico ocupe todo el ancho del chart?" Root cause: `fitContent()` runs once at the creation width; on a later container growth the default `lockVisibleTimeRangeOnResize:false` keeps `barSpacing` and expands the visible range leftwards, so the data sits flush right with an empty gap on the left. Fix: `timeScale.lockVisibleTimeRangeOnResize: true`; also stable `markers` default (`NO_MARKERS`) and `useMemo` for `series`/`markers` in `AssetWorkspace` (fresh array identities recreated the chart on every render, resetting zoom/pan). Regression test `CandlestickChart.resize.test.tsx` (mocked `createChart`). Evidence: frontend 254 passed (`npx vitest run --pool=threads --maxWorkers=2`), lint clean, build OK. Real-browser visual confirmation is manual (jsdom has no canvas).

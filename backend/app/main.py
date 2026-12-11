@@ -12,6 +12,7 @@ from backend.app.adapters.persistence.database import (
     check_database_connection,
     create_database_engine,
 )
+from backend.app.adapters.derived_market_data import DerivedMarketDataProvider
 from backend.app.adapters.market_data import YFinanceMarketDataProvider
 from backend.app.adapters.composite_market_data import CompositeMarketDataProvider
 from backend.app.adapters.ppi_market_data import PpiMarketDataProvider
@@ -25,6 +26,11 @@ from backend.app.application.alert_notifications import AlertNotificationUseCase
 from backend.app.application.alert_scheduler import TargetAlertScheduler
 from backend.app.application.alerts import TargetAlertUseCases
 from backend.app.application.analytics import PortfolioAnalyticsUseCases
+from backend.app.application.derived_tickers import (
+    SETTING_KEY as DERIVED_TICKERS_SETTING_KEY,
+    DerivedTickerUseCases,
+    parse_derived_tickers,
+)
 from backend.app.application.percent_of_par import (
     SETTING_KEY,
     PercentOfParUseCases,
@@ -35,6 +41,7 @@ from backend.app.application.ports import PortfolioUnitOfWorkPort
 from backend.app.application.resources import ResourceUseCases
 from backend.app.application.snapshot_scheduler import PortfolioSnapshotScheduler
 from backend.app.application.snapshots import PortfolioSnapshotUseCases
+from backend.app.domain.fx import compute_ccl, compute_mep
 
 
 @lru_cache(maxsize=1)
@@ -98,13 +105,49 @@ def create_app(
         finally:
             session.close()
 
+    def _load_derived_tickers():
+        """Load the user-defined derived tickers from app settings."""
+        from backend.app.adapters.persistence.repositories import (
+            SqlAlchemyAppSettingRepository,
+        )
+        engine = database_engine if database_engine is not None else _default_database_engine()
+        session = sessionmaker(bind=engine)()
+        try:
+            raw = SqlAlchemyAppSettingRepository(session).get_setting(
+                DERIVED_TICKERS_SETTING_KEY
+            )
+            return parse_derived_tickers(raw)
+        finally:
+            session.close()
+
     yfinance = YFinanceMarketDataProvider(percent_of_par=_load_percent_of_par_tickers)
     ppi = PpiMarketDataProvider(aliases_provider=_load_ppi_aliases)
-    provider = market_data_provider or CompositeMarketDataProvider(
+    base_provider = market_data_provider or CompositeMarketDataProvider(
         ppi_provider=ppi,
         yfinance_factory=yfinance._create_ticker,
         search_factory=yfinance._create_search,
         percent_of_par=_load_percent_of_par_tickers,
+    )
+
+    def _derived_fx_rate(source: str):
+        """Resolve an FX rate from the wrapped provider's own legs.
+
+        Reading GD30/GD30D and AAPL.BA/AAPL through the base provider keeps
+        derived conversion independent of the analytics service and avoids
+        recursing into derived definitions for the FX legs themselves.
+        """
+        def price(ticker: str):
+            quote = base_provider.get_quote(ticker)
+            return None if quote is None else quote.price
+
+        if source == "mep":
+            return compute_mep(price("GD30"), price("GD30D"))
+        if source == "ccl":
+            return compute_ccl(price("AAPL.BA"), price("AAPL"))
+        return None
+
+    provider = DerivedMarketDataProvider(
+        base_provider, loader=_load_derived_tickers, fx_rate=_derived_fx_rate
     )
     portfolio_use_cases = PortfolioUseCases(unit_of_work_factory)
     snapshot_use_cases = PortfolioSnapshotUseCases(unit_of_work_factory, provider)
@@ -160,6 +203,7 @@ def create_app(
         ),
         snapshots=snapshot_use_cases,
         percent_of_par=PercentOfParUseCases(unit_of_work_factory),
+        derived_tickers=DerivedTickerUseCases(unit_of_work_factory),
     )
     application.state.database_engine_provider = engine_provider
     application.state.snapshot_scheduler = snapshot_scheduler

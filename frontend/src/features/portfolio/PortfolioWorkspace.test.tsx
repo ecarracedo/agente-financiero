@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { http, HttpResponse } from 'msw'
 
@@ -73,8 +73,17 @@ describe('PortfolioWorkspace', () => {
   it('shows the counts the backend reported inside a styled card', async () => {
     const { container } = renderWithRouter({ initialEntries: ['/portfolio'] })
 
-    const currencies = await screen.findByText('Moneda')
-    expect(currencies.nextElementSibling).toHaveTextContent('2')
+    // Scoped to the summary's <dt>: Configuración also mounts a "Moneda" label,
+    // and it renders before the portfolio data resolves the summary card.
+    await waitFor(() => {
+      expect(
+        screen.queryAllByText('Moneda').some((element) => element.tagName === 'DT'),
+      ).toBe(true)
+    })
+    const currencies = screen
+      .getAllByText('Moneda')
+      .find((element) => element.tagName === 'DT')
+    expect(currencies?.nextElementSibling).toHaveTextContent('2')
     expect(await screen.findByText('Posiciones')).toBeInTheDocument()
     expect(screen.queryByText(/Poder de Compra/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/FIXED ENGINE ONLINE/)).not.toBeInTheDocument()
@@ -89,7 +98,9 @@ describe('PortfolioWorkspace', () => {
 
     // USD fixture market_value is 3400; CCL fixture is 1000 => $ 3.400.000,00 ARS.
     expect(await screen.findByText(/3\.400\.000,00/)).toBeInTheDocument()
-    expect(screen.getByText(/ARS/)).toBeInTheDocument()
+    // Scoped to the summary heading: other mounted workspaces mention ARS too.
+    const totalHeading = screen.getByRole('heading', { name: /3\.400\.000,00/ })
+    expect(within(totalHeading).getByText('ARS')).toBeInTheDocument()
     // TOTAL comes from gain_loss_percent (17.14), never the old hardcoded value.
     expect(screen.getByText(/\+17,14%/)).toBeInTheDocument()
     expect(screen.queryByText(/\+1,25%/)).not.toBeInTheDocument()
@@ -222,7 +233,7 @@ describe('PortfolioWorkspace', () => {
     })
   })
 
-  it('disables the sell action while the quote is unknown', async () => {
+  it('offers a manual price while the quote is unknown', async () => {
     server.use(
       http.get('*/api/v1/analysis/:ticker', () => HttpResponse.json(unknownAnalysis)),
     )
@@ -231,10 +242,12 @@ describe('PortfolioWorkspace', () => {
 
     const tickerCell = await screen.findByRole('cell', { name: 'AAPL' })
     const row = within(tickerCell.closest('tr') as HTMLElement)
+    const sellButton = row.getByRole('button', { name: /vender/i })
 
-    await waitFor(() => {
-      expect(row.getByRole('button', { name: /vender/i })).toBeDisabled()
-    })
+    await waitFor(() => expect(sellButton).toBeEnabled())
+    fireEvent.click(sellButton)
+
+    expect(row.getByLabelText('Precio de venta de AAPL')).toBeInTheDocument()
   })
 
   it('keeps a position value that is missing from the catalog selected', async () => {
@@ -334,6 +347,71 @@ describe('PortfolioWorkspace', () => {
       currency: 'USD',
     })
   })
+
+  it('keeps registration locked until the created position is reflected in holdings', async () => {
+    const createdPosition = {
+      ticker: 'NVDA',
+      broker: 'ECO',
+      category: 'Acciones',
+      quantity: '10',
+      average_price: '190.00',
+      currency: 'USD',
+    }
+    let portfolioFetchCount = 0
+    let releaseRefetch: (() => void) | null = null
+    let posted: Record<string, unknown> | null = null
+    server.use(
+      // Valuations quote every ticker on the backend, so they must never gate
+      // positions: pending forever here, holdings still have to render.
+      http.get('*/api/v1/valuations', () => new Promise<never>(() => {})),
+      http.get('*/api/v1/portfolio', async () => {
+        portfolioFetchCount++
+        if (portfolioFetchCount === 1) return HttpResponse.json(portfolioItems)
+        await new Promise<void>((resolve) => {
+          releaseRefetch = resolve
+        })
+        return HttpResponse.json([...portfolioItems, createdPosition])
+      }),
+      http.post('*/api/v1/transactions', async ({ request }) => {
+        posted = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json(createdPosition, { status: 201 })
+      }),
+    )
+
+    renderWithRouter({ initialEntries: ['/portfolio'] })
+    await screen.findByRole('heading', { name: /posiciones en cartera/i })
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Precio')).toHaveValue('190.00')
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /registrar transacción/i }))
+
+    // The position returned by the POST lands in the table at once, before
+    // the refetch resolves, and registration stays locked until it does.
+    expect(await screen.findByRole('cell', { name: 'NVDA' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /actualizando posiciones/i })).toBeDisabled()
+
+    await waitFor(() => {
+      expect(releaseRefetch).not.toBeNull()
+    })
+    await act(async () => {
+      releaseRefetch?.()
+    })
+
+    expect(await screen.findByText('¡Transacción Registrada!')).toBeInTheDocument()
+    expect(posted).toMatchObject({ ticker: 'NVDA', operation_type: 'BUY' })
+    // The confirmation state also stays locked, so a second click on the
+    // banner cannot record the same order again.
+    expect(screen.getByRole('button', { name: /transacción registrada/i })).toBeDisabled()
+    await waitFor(
+      () => {
+        expect(screen.getByRole('button', { name: /registrar transacción/i })).toBeEnabled()
+      },
+      { timeout: 5000 },
+    )
+    // The lock also covers the 3s confirmation banner, past the default timeout.
+  }, 15000)
 
   it('searches an asset, picks it, and submits that symbol', async () => {
     let posted: Record<string, unknown> | null = null
