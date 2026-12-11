@@ -195,7 +195,9 @@ export function MarketWorkspace() {
             currency={currency}
             broker={selectedEntry?.broker ?? null}
             category={selectedEntry?.category ?? null}
+            quantity={selectedEntry?.quantity ?? null}
             scope={scope}
+            initialTargetPrice={analysis.analysis?.current_price ?? undefined}
             onTargetConfigured={(ticker, savedTarget) =>
               setConfiguredTargets((current) => ({ ...current, [ticker]: savedTarget }))
             }

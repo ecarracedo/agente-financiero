@@ -119,6 +119,52 @@ describe('MarketWorkspace', () => {
     )
   })
 
+  it('brings the current quote into the alert panel and shows the fractional equivalence', async () => {
+    vi.mocked(marketApi.listPortfolio).mockResolvedValue([
+      {
+        ticker: 'BTC-ARS',
+        broker: 'BINANCE',
+        category: 'Cripto',
+        quantity: '0.5',
+        average_price: '200',
+        currency: 'ARS',
+      },
+    ])
+    vi.mocked(marketApi.listWishlist).mockResolvedValue([])
+    vi.mocked(marketApi.listTransactions).mockResolvedValue([])
+    vi.mocked(marketApi.getAnalysis).mockResolvedValue({
+      ...knownAnalysis,
+      ticker: 'BTC-ARS',
+      current_price: '300',
+      currency: 'ARS',
+    })
+    vi.mocked(alertApi.configurePortfolio).mockResolvedValue({ configured: true })
+
+    render(<MarketWorkspace />)
+    await screen.findByTestId('market-chart')
+
+    // The panel is prefilled with the live quote and the % presets are enabled.
+    const priceInput = await screen.findByLabelText('Precio objetivo')
+    expect(priceInput).toHaveValue('300')
+    expect(screen.getByText(/Cotización actual:/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '+50%' }))
+    expect(priceInput).toHaveValue('450.00')
+    expect(await screen.findByText(/Equivale a/)).toBeInTheDocument()
+    expect(screen.getByText(/225,00/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /guardar alerta/i }))
+
+    await waitFor(() =>
+      expect(alertApi.configurePortfolio).toHaveBeenCalledWith('BTC-ARS', {
+        broker: 'BINANCE',
+        category: 'Cripto',
+        target_price: '450.00',
+        intent: 'BUY',
+      }),
+    )
+  })
+
   it('draws transaction markers for the selected position', async () => {
     render(<MarketWorkspace />)
 

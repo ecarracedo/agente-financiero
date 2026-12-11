@@ -26,6 +26,14 @@ export interface AlertsPanelProps {
   /** Broker and category identify a portfolio position; unused for wishlist. */
   broker?: string | null
   category?: string | null
+  /**
+   * Held quantity for a portfolio position.
+   *
+   * Display only: below one unit the panel shows what the per-unit target is
+   * worth for the fraction held. The configured target itself always stays
+   * per-unit, exactly as the backend compares crossings.
+   */
+  quantity?: string | null
   /** Which alert endpoints to use. */
   scope: 'portfolio' | 'wishlist'
   /** Alert already configured for this target, used to prefill the form. */
@@ -74,12 +82,27 @@ function firstDetailMessage(detail: unknown): string | undefined {
   return undefined
 }
 
+/**
+ * Parse a plain decimal typed by the user, accepting `1.234,56` and `1234.56`.
+ *
+ * Returns `NaN` for anything else so the equivalence legend simply hides.
+ */
+function parsePlainNumber(raw: string): number {
+  const trimmed = raw.trim()
+  if (!trimmed) return Number.NaN
+  const normalized = trimmed.includes(',')
+    ? trimmed.replaceAll('.', '').replace(',', '.')
+    : trimmed
+  return Number(normalized)
+}
+
 /** Configure and check a target alert for one ticker. */
 export function AlertsPanel({
   ticker,
   currency,
   broker = null,
   category = null,
+  quantity = null,
   scope,
   alert = null,
   initialTargetPrice,
@@ -96,6 +119,18 @@ export function AlertsPanel({
   // rather than copied into state: a user edit wins, then a saved alert, then
   // the current quote.
   const targetPrice = editedPrice ?? (alert?.target_price ?? initialTargetPrice ?? '')
+
+  // Display-only equivalence for fractional positions: what the per-unit
+  // target is worth for the amount actually held. Configuration stays
+  // traditional (per-unit), so presets and typed prices need no conversion.
+  const heldQuantity = quantity === null ? Number.NaN : Number(quantity)
+  const isFractional =
+    Number.isFinite(heldQuantity) && heldQuantity > 0 && heldQuantity < 1
+  const parsedTarget = parsePlainNumber(targetPrice)
+  const heldEquivalent =
+    isFractional && Number.isFinite(parsedTarget) && parsedTarget > 0
+      ? String(parsedTarget * heldQuantity)
+      : null
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -175,6 +210,17 @@ export function AlertsPanel({
           }}
           onSubmit={handleSave}
         />
+        {heldEquivalent !== null ? (
+          <p className="text-xs font-mono text-[#869397]">
+            Equivale a{' '}
+            {currency !== null && currency !== '' ? (
+              <CurrencyAmount amount={heldEquivalent} currency={currency} />
+            ) : (
+              <span>{heldEquivalent}</span>
+            )}{' '}
+            en tu posición fraccionaria.
+          </p>
+        ) : null}
         {initialTargetPrice ? (
           <p className="text-xs font-mono text-[#869397]">
             Cotización actual:{' '}
