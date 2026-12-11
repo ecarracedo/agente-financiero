@@ -30,7 +30,9 @@ function columnsWithAlignment(): Column<Row>[] {
  *
  * Alignment is asserted through the rendered cell's `data-align`, not a class
  * name: the requirement is that a numeric column is aligned, and a styling class
- * is an implementation detail that a refactor would silently change.
+ * is an implementation detail that a refactor would silently change. Header
+ * labels are always centered, so their `data-align` stays `center` even for a
+ * right-aligned column.
  */
 describe('DataTable', () => {
   it('renders a real table with a column header per column', () => {
@@ -63,7 +65,22 @@ describe('DataTable', () => {
     expect(screen.getByRole('table', { name: 'Holdings' })).toBeInTheDocument()
   })
 
-  it('marks a numeric column as right aligned and the others as left aligned', () => {
+  it('can hide the caption visually without losing the accessible name', () => {
+    render(
+      <DataTable
+        caption="Holdings"
+        captionHidden
+        columns={columnsWithAlignment()}
+        rows={rows}
+        getRowKey={(row) => row.ticker}
+      />,
+    )
+
+    expect(screen.getByText('Holdings')).toHaveClass('sr-only')
+    expect(screen.getByRole('table', { name: 'Holdings' })).toBeInTheDocument()
+  })
+
+  it('centers every column header while cells keep the column alignment', () => {
     render(
       <DataTable
         caption="Holdings"
@@ -76,13 +93,31 @@ describe('DataTable', () => {
     const amountHeader = screen.getByRole('columnheader', { name: 'Amount' })
     const tickerHeader = screen.getByRole('columnheader', { name: 'Ticker' })
 
-    expect(amountHeader).toHaveAttribute('data-align', 'right')
-    expect(tickerHeader).toHaveAttribute('data-align', 'left')
+    // Rule: header labels are always centered, whatever the column alignment.
+    expect(amountHeader).toHaveAttribute('data-align', 'center')
+    expect(tickerHeader).toHaveAttribute('data-align', 'center')
 
-    // The alignment has to reach the cells too, not only the header.
+    // The column alignment has to reach the cells, not the header.
     const row = screen.getAllByRole('row')[1]
     const cells = within(row).getAllByRole('cell')
+    expect(cells[0]).toHaveAttribute('data-align', 'left')
     expect(cells[1]).toHaveAttribute('data-align', 'right')
+  })
+
+  it('shrinks the body text for compact tables', () => {
+    render(
+      <DataTable
+        caption="Holdings"
+        cellTextSize="xs"
+        columns={columnsWithAlignment()}
+        rows={rows}
+        getRowKey={(row) => row.ticker}
+      />,
+    )
+
+    const row = screen.getAllByRole('row')[1]
+    const cells = within(row).getAllByRole('cell')
+    expect(cells[0]).toHaveClass('text-xs')
   })
 
   it('renders one row per record', () => {

@@ -3583,6 +3583,28 @@
               }
             ],
             "title": "Low"
+          },
+          "open": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume"
           }
         },
         "type": "object",
@@ -3591,7 +3613,7 @@
           "close"
         ],
         "title": "PricePointResponse",
-        "description": "Expose one dated price bar with canonical money strings.\n\n``high`` and ``low`` are optional so close-only providers and existing\ncallers stay valid; both default to ``None`` when the source has no extremes."
+        "description": "Expose one dated price bar with canonical money strings.\n\n``high``, ``low`` and ``open`` are optional so close-only providers and\nexisting callers stay valid; each defaults to ``None`` when the source has\nno data. ``volume`` is a canonical non-negative quantity string, never\nmoney-scaled, and ``None`` when unavailable."
       },
       "SnapshotEstimateRequest": {
         "properties": {

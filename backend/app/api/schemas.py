@@ -155,8 +155,10 @@ class DollarRatesResponse(BaseModel):
 class PricePointResponse(BaseModel):
     """Expose one dated price bar with canonical money strings.
 
-    ``high`` and ``low`` are optional so close-only providers and existing
-    callers stay valid; both default to ``None`` when the source has no extremes.
+    ``high``, ``low`` and ``open`` are optional so close-only providers and
+    existing callers stay valid; each defaults to ``None`` when the source has
+    no data. ``volume`` is a canonical non-negative quantity string, never
+    money-scaled, and ``None`` when unavailable.
     """
 
     model_config = ConfigDict(from_attributes=True)
@@ -165,6 +167,8 @@ class PricePointResponse(BaseModel):
     close: MoneyString
     high: OptionalMoneyString = None
     low: OptionalMoneyString = None
+    open: OptionalMoneyString = None
+    volume: QuantityString | None = None
 
 
 class TickerMatchResponse(BaseModel):

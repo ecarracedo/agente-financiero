@@ -3,8 +3,9 @@
  */
 
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { Link } from 'react-router'
 
-import type { PortfolioPosition } from '../../api/client'
+import type { PortfolioPosition, TickerAliasResponse } from '../../api/client'
 import { api } from '../../api/client'
 import type { Column } from '../../components/DataTable'
 import { DataTable } from '../../components/DataTable'
@@ -16,14 +17,7 @@ import {
   subscribeRefreshMinutes,
 } from '../settings/refreshInterval'
 import { AutoRefreshTimer } from './AutoRefreshTimer'
-
-/** Ticker alias from the API. */
-interface TickerAlias {
-  id: number
-  broker_ticker: string
-  official_name: string
-  provider: string
-}
+import { displayTicker } from './tickerAliases'
 
 /** Mutable fields a user can change on an existing position. */
 type PositionPatch = { broker?: string; category?: string }
@@ -124,16 +118,19 @@ function makeColumns(
   brokers: string[],
   categories: string[],
   drafts: Record<string, PositionPatch>,
-  displayTicker: (ticker: string) => string,
+  resolveDisplayName: (ticker: string) => string,
 ): Column<PortfolioPosition>[] {
   return [
     {
       key: 'ticker',
       header: 'Ticker',
       render: (position) => (
-        <span className="font-bold text-xs text-white font-mono">
-          {displayTicker(position.ticker)}
-        </span>
+        <Link
+          to={`/activo/${encodeURIComponent(position.ticker)}`}
+          className="font-bold text-xs text-white font-mono hover:text-[#4cd7f6] underline-offset-2 hover:underline"
+        >
+          {resolveDisplayName(position.ticker)}
+        </Link>
       ),
     },
     {
@@ -266,7 +263,7 @@ export function HoldingsTable({ positions, onPositionsChange }: HoldingsTablePro
   const [tickerFilter, setTickerFilter] = useState('')
   const [brokerFilter, setBrokerFilter] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
-  const [aliases, setAliases] = useState<TickerAlias[]>([])
+  const [aliases, setAliases] = useState<TickerAliasResponse[]>([])
 
   const refreshMinutes = useSyncExternalStore(
     subscribeRefreshMinutes,
@@ -322,19 +319,9 @@ export function HoldingsTable({ positions, onPositionsChange }: HoldingsTablePro
     }
   }, [])
 
-  /** Map from position ticker to its alias display name, if any. */
-  const aliasByTicker = new Map(
-    aliases.map((alias) => [alias.broker_ticker.toUpperCase(), alias.official_name]),
-  )
-
-  /** Display name for a position: alias official_name if found (by broker_ticker or official_name), else raw ticker. */
-  function displayTicker(ticker: string): string {
-    const byBroker = aliasByTicker.get(ticker.toUpperCase())
-    if (byBroker) return byBroker
-    // Search by official_name (for positions whose ticker is the alias short name)
-    const matchByOfficial = aliases.find((a: TickerAlias) => a.official_name.toUpperCase() === ticker.toUpperCase())
-    if (matchByOfficial) return matchByOfficial.official_name
-    return ticker
+  /** Display name for a position, resolved from the ticker aliases. */
+  function displayName(ticker: string): string {
+    return displayTicker(aliases, ticker)
   }
 
   const getQuote = (ticker: string) => quotes[ticker] ?? { price: null, status: 'loading' as const }
@@ -342,7 +329,7 @@ export function HoldingsTable({ positions, onPositionsChange }: HoldingsTablePro
   const normalizedTickerFilter = tickerFilter.trim().toUpperCase()
   const visiblePositions = positions.filter((position) => {
     if (normalizedTickerFilter) {
-      const d = displayTicker(position.ticker).toUpperCase()
+      const d = displayName(position.ticker).toUpperCase()
       const t = position.ticker.toUpperCase()
       if (!d.includes(normalizedTickerFilter) && !t.includes(normalizedTickerFilter)) {
         return false
@@ -514,7 +501,7 @@ export function HoldingsTable({ positions, onPositionsChange }: HoldingsTablePro
           brokers,
           categories,
           drafts,
-          displayTicker,
+          displayName,
         )}
         rows={visiblePositions}
         getRowKey={(position, index) =>
