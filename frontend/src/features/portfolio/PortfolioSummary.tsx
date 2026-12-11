@@ -145,7 +145,7 @@ export function PortfolioSummary({ positions, valuations }: PortfolioSummaryProp
               PORTAFOLIO INSTITUCIONAL
             </span>
           </div>
-          <div className="flex flex-wrap items-baseline gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-3xl lg:text-4xl font-bold font-mono text-white tracking-tight">
               {totalValue !== null ? `${formatMoney(totalValue)}` : '—'}
               <span className="text-sm font-normal text-[#869397] ml-2">{totalLabel}</span>
@@ -168,7 +168,7 @@ export function PortfolioSummary({ positions, valuations }: PortfolioSummaryProp
 
         {/* Secondary Metrics Cluster in DL for semantic compliance */}
         <dl className="grid grid-cols-2 gap-3">
-          <div className="bg-[#1c2028]/70 p-3.5 rounded-lg flex flex-col justify-center border border-[#3d494c]/20">
+          <div className="bg-[#1c2028]/70 p-3.5 rounded-lg flex flex-col items-center justify-center text-center border border-[#3d494c]/20">
             <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#869397] font-mono mb-1">
               Posiciones
             </dt>
@@ -176,7 +176,7 @@ export function PortfolioSummary({ positions, valuations }: PortfolioSummaryProp
             <span className="text-[10px] font-mono text-[#869397] mt-0.5">ACTIVAS EN CARTERA</span>
           </div>
 
-          <div className="bg-[#1c2028]/70 p-3.5 rounded-lg flex flex-col justify-center border border-[#3d494c]/20">
+          <div className="bg-[#1c2028]/70 p-3.5 rounded-lg flex flex-col items-center justify-center text-center border border-[#3d494c]/20">
             <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#869397] font-mono mb-1">
               Moneda
             </dt>

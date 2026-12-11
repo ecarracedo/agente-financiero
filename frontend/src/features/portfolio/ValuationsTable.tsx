@@ -63,6 +63,7 @@ export function ValuationsTable({ valuations }: ValuationsTableProps) {
   return (
     <DataTable
       caption="Valuations by currency"
+      captionHidden
       columns={columns}
       rows={valuations}
       getRowKey={(valuation) => valuation.currency}
