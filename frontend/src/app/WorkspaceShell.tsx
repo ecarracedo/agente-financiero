@@ -94,7 +94,7 @@ export function WorkspaceShell() {
 
           {/* Nav List */}
           <nav aria-label="Workspaces" className="flex flex-col gap-1 px-2">
-            {WORKSPACE_ROUTES.map((route) => {
+            {WORKSPACE_ROUTES.filter((route) => !route.hiddenInNav).map((route) => {
               const isActive = activePath === route.path
               const iconName = ROUTE_ICONS[route.path] ?? 'apps'
               return (

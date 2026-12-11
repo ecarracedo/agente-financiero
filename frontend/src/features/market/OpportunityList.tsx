@@ -22,18 +22,35 @@ export interface OpportunityListProps {
  * codes stay visible with their raw value instead of being dropped.
  */
 export function OpportunityList({ signals }: OpportunityListProps) {
-  if (signals.length === 0) {
-    return <p>No opportunities detected.</p>
-  }
-
   return (
-    <section aria-labelledby="opportunities-heading">
-      <h3 id="opportunities-heading">Opportunities</h3>
-      <ul aria-label="Opportunities">
-        {signals.map((signal) => (
-          <li key={signal}>{SIGNAL_LABELS[signal] ?? signal}</li>
-        ))}
-      </ul>
+    <section aria-labelledby="opportunities-heading" className="flex flex-col gap-2">
+      <h3
+        id="opportunities-heading"
+        className="text-[10px] font-mono uppercase tracking-wider text-[#869397]"
+      >
+        Opportunities
+      </h3>
+
+      {signals.length === 0 ? (
+        <p className="text-xs font-mono text-[#869397]">No opportunities detected.</p>
+      ) : (
+        <ul aria-label="Opportunities" className="flex flex-col gap-1.5">
+          {signals.map((signal) => (
+            <li
+              key={signal}
+              className="flex items-center gap-2 text-xs font-mono text-[#bcc9cd]"
+            >
+              <span
+                aria-hidden="true"
+                className="material-symbols-outlined text-[16px] text-[#4cd7f6]"
+              >
+                insights
+              </span>
+              {SIGNAL_LABELS[signal] ?? signal}
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   )
 }

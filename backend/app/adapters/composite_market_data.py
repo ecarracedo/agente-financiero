@@ -14,7 +14,7 @@ from backend.app.domain.tickers import (
     normalize_ticker,
 )
 from backend.app.adapters.ppi_market_data import PpiMarketDataProvider
-from backend.app.adapters.market_data import read_optional_price_column
+from backend.app.adapters.market_data import read_optional_price_column, read_optional_volume_column
 from backend.app.application.ports import MarketDataProviderPort
 
 
@@ -215,6 +215,8 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
             history = ticker_obj.history(period=period)
             highs = read_optional_price_column(history, "High")
             lows = read_optional_price_column(history, "Low")
+            opens = read_optional_price_column(history, "Open")
+            volumes = read_optional_volume_column(history, "Volume")
             points: list[PricePoint] = []
             for timestamp, raw_close in history["Close"].dropna().items():
                 try:
@@ -232,12 +234,16 @@ class CompositeMarketDataProvider(MarketDataProviderPort):
                     point_date = timestamp.date()
                 high = highs.get(timestamp)
                 low = lows.get(timestamp)
+                open_price = opens.get(timestamp)
+                volume = volumes.get(timestamp)
                 points.append(
                     PricePoint(
                         date=point_date,
                         close=close,
                         high=None if high is None else _scale_price_if_bond(high, is_per_hundred),
                         low=None if low is None else _scale_price_if_bond(low, is_per_hundred),
+                        open=None if open_price is None else _scale_price_if_bond(open_price, is_per_hundred),
+                        volume=volume,
                     )
                 )
             result = tuple(points)

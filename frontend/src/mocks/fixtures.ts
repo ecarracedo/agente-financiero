@@ -121,9 +121,9 @@ export const analysisAAPL = {
   moving_average_200: null,
   signals: ['NEAR_52_WEEK_HIGH'],
   series: [
-    { date: '2024-01-01', close: '160.00', high: '164.00', low: '157.00' },
-    { date: '2024-02-01', close: '175.00', high: '178.00', low: '171.00' },
-    { date: '2024-03-01', close: '190.00', high: '194.00', low: '186.00' },
+    { date: '2024-01-01', close: '160.00', high: '164.00', low: '157.00', open: '158.00', volume: '1200000' },
+    { date: '2024-02-01', close: '175.00', high: '178.00', low: '171.00', open: '165.00', volume: '980000' },
+    { date: '2024-03-01', close: '190.00', high: '194.00', low: '186.00', open: '180.00', volume: '1500000' },
   ],
 }
 

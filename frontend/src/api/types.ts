@@ -1067,8 +1067,10 @@ export interface components {
          * PricePointResponse
          * @description Expose one dated price bar with canonical money strings.
          *
-         *     ``high`` and ``low`` are optional so close-only providers and existing
-         *     callers stay valid; both default to ``None`` when the source has no extremes.
+         *     ``high``, ``low`` and ``open`` are optional so close-only providers and
+         *     existing callers stay valid; each defaults to ``None`` when the source has
+         *     no data. ``volume`` is a canonical non-negative quantity string, never
+         *     money-scaled, and ``None`` when unavailable.
          */
         PricePointResponse: {
             /**
@@ -1082,6 +1084,10 @@ export interface components {
             high?: string | null;
             /** Low */
             low?: string | null;
+            /** Open */
+            open?: string | null;
+            /** Volume */
+            volume?: string | null;
         };
         /**
          * SnapshotEstimateRequest

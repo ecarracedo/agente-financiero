@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router'
 
+import { AssetWorkspace } from '../features/asset/AssetWorkspace'
 import { BibliographyWorkspace } from '../features/bibliography/BibliographyWorkspace'
 import { AlertsWorkspace } from '../features/alerts/AlertsWorkspace'
 import { MarketWorkspace } from '../features/market/MarketWorkspace'
@@ -22,6 +23,8 @@ export interface WorkspaceRoute {
   path: string
   label: string
   element: React.ReactNode
+  /** Keep the route reachable but out of the left navigation rail. */
+  hiddenInNav?: boolean
 }
 
 /**
@@ -40,6 +43,12 @@ export const WORKSPACE_ROUTES: WorkspaceRoute[] = [
   { path: 'bibliography', label: 'Bibliography', element: <BibliographyWorkspace /> },
   { path: 'tools', label: 'Tools', element: <SplitWorkspace /> },
   { path: 'configuracion', label: 'Configuración', element: <SettingsPage /> },
+  {
+    path: 'activo',
+    label: 'Activo',
+    element: <AssetWorkspace />,
+    hiddenInNav: true,
+  },
 ]
 
 /** Landing route: the default workspace. */

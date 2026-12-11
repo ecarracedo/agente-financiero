@@ -33,14 +33,22 @@ class FakeCloseSeries:
 class FakeHistory:
     """Provide the OHLC columns expected from a yfinance history frame."""
 
-    def __init__(self, index, closes, highs=None, lows=None):
+    def __init__(self, index, closes, highs=None, lows=None, opens=None, volumes=None):
         self._closes = FakeCloseSeries(index, closes)
         self._highs = None if highs is None else FakeCloseSeries(index, highs)
         self._lows = None if lows is None else FakeCloseSeries(index, lows)
+        self._opens = None if opens is None else FakeCloseSeries(index, opens)
+        self._volumes = None if volumes is None else FakeCloseSeries(index, volumes)
 
     def __getitem__(self, column):
         """Return the requested price column, or raise like pandas would."""
-        columns = {"Close": self._closes, "High": self._highs, "Low": self._lows}
+        columns = {
+            "Close": self._closes,
+            "High": self._highs,
+            "Low": self._lows,
+            "Open": self._opens,
+            "Volume": self._volumes,
+        }
         series = columns.get(column)
         if series is None:
             raise KeyError(column)
@@ -50,16 +58,25 @@ class FakeHistory:
 class FakeTicker:
     """Expose controlled price information and dated historical bars."""
 
-    def __init__(self, info, closes, index=None, highs=None, lows=None):
+    def __init__(self, info, closes, index=None, highs=None, lows=None, opens=None, volumes=None):
         self.info = info
         self._closes = closes
         self._highs = highs
         self._lows = lows
+        self._opens = opens
+        self._volumes = volumes
         self._index = [] if index is None else index
 
     def history(self, period):
         """Return dated OHLC history for the requested period."""
-        return FakeHistory(self._index, self._closes, self._highs, self._lows)
+        return FakeHistory(
+            self._index,
+            self._closes,
+            self._highs,
+            self._lows,
+            self._opens,
+            self._volumes,
+        )
 
 
 def test_quote_carries_the_provider_currency():
@@ -319,3 +336,94 @@ def test_historical_series_skips_entries_with_unparseable_dates():
     assert provider.get_historical_series("AAPL", "1y") == (
         PricePoint(date=date(2024, 1, 3), close=Decimal("11.0")),
     )
+
+
+def test_historical_series_carries_open_and_volume_from_provider():
+    """Open prices and volumes are preserved alongside close and range."""
+    index = [datetime(2024, 1, 2), datetime(2024, 1, 3)]
+    provider = YFinanceMarketDataProvider(
+        ticker_factory=lambda ticker: FakeTicker(
+            {"quoteType": "EQUITY"},
+            [10.0, 11.0],
+            index,
+            highs=[10.5, 11.8],
+            lows=[9.5, 10.2],
+            opens=[9.8, 10.4],
+            volumes=[1000, 2500],
+        )
+    )
+
+    series = provider.get_historical_series("AAPL", "1mo")
+
+    assert series == (
+        PricePoint(
+            date=date(2024, 1, 2),
+            close=Decimal("10"),
+            high=Decimal("10.5"),
+            low=Decimal("9.5"),
+            open=Decimal("9.8"),
+            volume=Decimal("1000"),
+        ),
+        PricePoint(
+            date=date(2024, 1, 3),
+            close=Decimal("11"),
+            high=Decimal("11.8"),
+            low=Decimal("10.2"),
+            open=Decimal("10.4"),
+            volume=Decimal("2500"),
+        ),
+    )
+
+
+def test_open_scales_per_hundred_for_bonds_but_volume_does_not():
+    """A per-100-nominal bond scales open like close; volume is never scaled."""
+    index = [datetime(2024, 1, 2)]
+    provider = YFinanceMarketDataProvider(
+        ticker_factory=lambda ticker: FakeTicker(
+            {"quoteType": "BOND"},
+            [9638.0],
+            index,
+            opens=[9700.0],
+            volumes=[500],
+        )
+    )
+
+    series = provider.get_historical_series("AL30.BA", "1mo")
+
+    assert series[0].close == Decimal("96.38")
+    assert series[0].open == Decimal("97.00")
+    assert series[0].volume == Decimal("500")
+
+
+def test_open_and_volume_are_none_when_provider_omits_them():
+    """Close-only providers keep working; missing open/volume become null."""
+    index = [datetime(2024, 1, 2)]
+    provider = YFinanceMarketDataProvider(
+        ticker_factory=lambda ticker: FakeTicker({"quoteType": "EQUITY"}, [10.0], index)
+    )
+
+    series = provider.get_historical_series("AAPL", "1mo")
+
+    assert series[0].open is None
+    assert series[0].volume is None
+
+
+def test_invalid_open_and_volume_are_dropped_not_invented():
+    """NaN/non-finite/unparseable open or volume map to null; volume 0 is kept."""
+    index = [datetime(2024, 1, 2), datetime(2024, 1, 3)]
+    provider = YFinanceMarketDataProvider(
+        ticker_factory=lambda ticker: FakeTicker(
+            {"quoteType": "EQUITY"},
+            [10.0, 11.0],
+            index,
+            opens=[float("nan"), 9.9],
+            volumes=[0, "not-a-number"],
+        )
+    )
+
+    series = provider.get_historical_series("AAPL", "1mo")
+
+    assert series[0].open is None
+    assert series[0].volume == Decimal("0")  # no trading that day is real data
+    assert series[1].open == Decimal("9.9")
+    assert series[1].volume is None

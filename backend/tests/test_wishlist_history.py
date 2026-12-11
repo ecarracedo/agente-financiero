@@ -75,10 +75,10 @@ def test_history_returns_chronological_points_and_variations(history_client):
         "ticker": "AAPL",
         "period": "3mo",
         "points": [
-            {"date": "2024-01-02", "close": "100", "high": None, "low": None},
-            {"date": "2024-01-30", "close": "110", "high": None, "low": None},
-            {"date": "2024-02-15", "close": "120", "high": None, "low": None},
-            {"date": "2024-02-28", "close": "132", "high": None, "low": None},
+            {"date": "2024-01-02", "close": "100", "high": None, "low": None, "open": None, "volume": None},
+            {"date": "2024-01-30", "close": "110", "high": None, "low": None, "open": None, "volume": None},
+            {"date": "2024-02-15", "close": "120", "high": None, "low": None, "open": None, "volume": None},
+            {"date": "2024-02-28", "close": "132", "high": None, "low": None, "open": None, "volume": None},
         ],
         "monthly_variation_percent": "20",
         "period_variation_percent": "32",
@@ -103,7 +103,7 @@ def test_history_serializes_high_and_low_as_canonical_money(history_client):
 
     assert response.status_code == 200
     assert response.json()["points"] == [
-        {"date": "2024-02-01", "close": "10", "high": "10.5", "low": "9.25"}
+        {"date": "2024-02-01", "close": "10", "high": "10.5", "low": "9.25", "open": None, "volume": None}
     ]
 
 

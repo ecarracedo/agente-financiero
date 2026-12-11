@@ -27,13 +27,15 @@ class StubPpiProvider:
 class FakeTicker:
     """Expose controlled price information and dated historical closes."""
 
-    def __init__(self, info, closes=(), index=(), highs=(), lows=()):
+    def __init__(self, info, closes=(), index=(), highs=(), lows=(), opens=(), volumes=()):
         self.info = info
         self._history = FakeHistory(
             list(index),
             list(closes),
             highs=list(highs) or None,
             lows=list(lows) or None,
+            opens=list(opens) or None,
+            volumes=list(volumes) or None,
         )
 
     def history(self, period):
@@ -298,3 +300,27 @@ def test_failed_history_is_not_cached():
     assert provider.get_historical_series("AAPL", "1mo") == ()
     assert provider.get_historical_series("AAPL", "1mo") == ()
     assert ticker.history_calls == 2
+
+
+def test_composite_propagates_open_and_volume_scaling_open_not_volume():
+    """Composite keeps open (scaled per-100 for bonds) and unscaled volume."""
+    from datetime import datetime
+    from decimal import Decimal
+
+    provider = CompositeMarketDataProvider(
+        ppi_provider=StubPpiProvider(),
+        yfinance_factory=lambda ticker: FakeTicker(
+            {"quoteType": "BOND"},
+            closes=[9638.0],
+            index=[datetime(2024, 1, 2)],
+            opens=[9700.0],
+            volumes=[500],
+        ),
+    )
+
+    series = provider.get_historical_series("AL30.BA", "1mo")
+
+    assert len(series) == 1
+    assert series[0].close == Decimal("96.38")
+    assert series[0].open == Decimal("97.00")
+    assert series[0].volume == Decimal("500")

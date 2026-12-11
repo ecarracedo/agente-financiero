@@ -12,15 +12,17 @@ from backend.app.domain.tickers import normalize_ticker
 class PricePoint:
     """One dated price bar for the historical price series.
 
-    ``close`` is always present; ``high`` and ``low`` are optional because not
-    every market-data provider exposes intraday extremes. Optional fields with
-    defaults keep every close-only caller valid.
+    ``close`` is always present; ``high``, ``low``, ``open`` and ``volume`` are
+    optional because not every market-data provider exposes OHLCV. Optional
+    fields with defaults keep every close-only caller valid.
     """
 
     date: date
     close: Decimal
     high: Decimal | None = None
     low: Decimal | None = None
+    open: Decimal | None = None
+    volume: Decimal | None = None
 
 
 @dataclass(frozen=True)

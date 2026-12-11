@@ -44,6 +44,36 @@ def read_optional_price_column(history: Any, column: str) -> dict[Any, Decimal]:
     return prices
 
 
+def read_optional_volume_column(history: Any, column: str = "Volume") -> dict[Any, Decimal]:
+    """Read an optional volume column into a timestamp-keyed mapping.
+
+    Volume is a unit count, not a price: it is never scaled and ``0`` (no
+    trading) is valid. Missing columns and invalid/non-finite values are
+    dropped, so callers never invent volume.
+
+    Args:
+        history: Provider history frame exposing pandas-like ``__getitem__``.
+        column: Name of the optional volume column to read.
+
+    Returns:
+        A mapping of provider timestamps to non-negative finite volumes.
+    """
+    try:
+        series = history[column]
+        items = series.items()
+    except (KeyError, TypeError, AttributeError):
+        return {}
+    volumes: dict[Any, Decimal] = {}
+    for timestamp, raw_volume in items:
+        try:
+            volume = Decimal(str(raw_volume))
+        except (InvalidOperation, TypeError, ValueError):
+            continue
+        if volume.is_finite() and volume >= 0:
+            volumes[timestamp] = volume
+    return volumes
+
+
 def _to_currency(value: Any) -> str | None:
     """Normalize a provider currency field into a three-letter ISO code.
 
@@ -255,6 +285,8 @@ class YFinanceMarketDataProvider:
             dated_closes = history["Close"].dropna()
             highs = read_optional_price_column(history, "High")
             lows = read_optional_price_column(history, "Low")
+            opens = read_optional_price_column(history, "Open")
+            volumes = read_optional_volume_column(history, "Volume")
             points: list[PricePoint] = []
             for timestamp, raw_close in dated_closes.items():
                 try:
@@ -269,12 +301,16 @@ class YFinanceMarketDataProvider:
                     continue
                 high = highs.get(timestamp)
                 low = lows.get(timestamp)
+                open_price = opens.get(timestamp)
+                volume = volumes.get(timestamp)
                 points.append(
                     PricePoint(
                         date=point_date,
                         close=close,
                         high=None if high is None else _scale_price_if_bond(high, is_per_hundred),
                         low=None if low is None else _scale_price_if_bond(low, is_per_hundred),
+                        open=None if open_price is None else _scale_price_if_bond(open_price, is_per_hundred),
+                        volume=volume,
                     )
                 )
             return tuple(points)
